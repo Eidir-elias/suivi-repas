@@ -339,6 +339,18 @@ async function chargerImage(img, photoId) {
     img.src = urlsPhotos.get(photoId);
 }
 
+// Repas ouverts (dépliés) dans le tableau. Par défaut, tous sont fermés.
+const repasOuverts = new Set();
+
+function basculerRepas(m) {
+    if (repasOuverts.has(m)) {
+        repasOuverts.delete(m);
+    } else {
+        repasOuverts.add(m);
+    }
+    afficher();
+}
+
 function afficher() {
     const listeArticles = document.getElementById("liste-articles");
     listeArticles.innerHTML = "";
@@ -348,25 +360,30 @@ function afficher() {
     let totalPrix = 0;
 
     for (let m = 0; m < repas.length; m++) {
+        const articlesDuRepas = repas[m].articles;
+        const ouvert = repasOuverts.has(m);
+
+        // Totaux du repas (calculés avant l'affichage, pour la ligne résumé)
         let repasKcal = 0;
         let repasProt = 0;
         let repasPrix = 0;
+        for (const a of articlesDuRepas) {
+            repasKcal += (a.grammes * a.kcal100) / 100;
+            repasProt += (a.grammes * a.prot100) / 100;
+            repasPrix += (a.grammes * a.prixKg) / 1000;
+        }
+        totalKcal += repasKcal;
+        totalProt += repasProt;
+        totalPrix += repasPrix;
 
-        // Bandeau du repas
+        // --- Bandeau du repas : 📷 à gauche, nom au milieu, flèche à droite
         const trBandeau = document.createElement("tr");
         const tdBandeau = document.createElement("td");
         tdBandeau.colSpan = 5;
         tdBandeau.className = "bandeau-repas";
         tdBandeau.textContent = repas[m].nom;
+        tdBandeau.addEventListener("click", () => basculerRepas(m));
 
-        tdBandeau.addEventListener("click", function (e) {
-            const nb = repas[m].articles.length;
-            const resume = `${repasKcal.toFixed(0)} kcal | ${repasProt.toFixed(1)} g prot | `
-                + `${repasPrix.toFixed(2)} € | ${nb} article${nb > 1 ? "s" : ""}`;
-            afficherPopup(e, resume, true, () => supprimerRepas(m));
-        });
-
-        // Bouton photo (à gauche du bandeau) : 📷 = prendre une photo, 🖼️ = voir la photo
         const btnPhoto = document.createElement("button");
         btnPhoto.type = "button";
         btnPhoto.className = "btn-photo-repas";
@@ -385,24 +402,43 @@ function afficher() {
         });
         tdBandeau.appendChild(btnPhoto);
 
+        const fleche = document.createElement("span");
+        fleche.className = "fleche-repas" + (ouvert ? " ouverte" : "");
+        fleche.textContent = "▼";
+        tdBandeau.appendChild(fleche);
+
         trBandeau.appendChild(tdBandeau);
         listeArticles.appendChild(trBandeau);
 
-        // Articles du repas
-        const articlesDuRepas = repas[m].articles;
+        // --- Repas fermé : une seule ligne avec son total
+        if (!ouvert) {
+            const trResume = document.createElement("tr");
+            const tdResume = document.createElement("td");
+            tdResume.colSpan = 5;
+            tdResume.className = "resume-repas";
+            const nb = articlesDuRepas.length;
+            if (nb === 0) {
+                tdResume.innerHTML = '<span class="vide">Vide — ajoute un article</span>';
+            } else {
+                tdResume.innerHTML = '<div class="ligne-resume">'
+                    + `<span class="r-kcal">${repasKcal.toFixed(0)} kcal</span>`
+                    + `<span class="r-prot">${repasProt.toFixed(1)} g prot</span>`
+                    + `<span class="r-prix">${repasPrix.toFixed(2)} €</span>`
+                    + `<span class="r-nb">${nb} article${nb > 1 ? "s" : ""}</span>`
+                    + "</div>";
+            }
+            tdResume.addEventListener("click", () => basculerRepas(m));
+            trResume.appendChild(tdResume);
+            listeArticles.appendChild(trResume);
+            continue;
+        }
+
+        // --- Repas ouvert : les articles
         for (let i = 0; i < articlesDuRepas.length; i++) {
             const article = articlesDuRepas[i];
             const kcalCalculees = (article.grammes * article.kcal100) / 100;
             const protCalculees = (article.grammes * article.prot100) / 100;
             const prixCalcule = (article.grammes * article.prixKg) / 1000;
-
-            repasKcal += kcalCalculees;
-            repasProt += protCalculees;
-            repasPrix += prixCalcule;
-
-            totalKcal += kcalCalculees;
-            totalProt += protCalculees;
-            totalPrix += prixCalcule;
 
             const tr = document.createElement("tr");
 
@@ -442,6 +478,23 @@ function afficher() {
             tr.append(tdNom, tdGrammes, tdKcalCalc, tdProtCalc, tdPrixCalc);
             listeArticles.appendChild(tr);
         }
+
+        // Dernière ligne du repas ouvert : supprimer le repas
+        const trActions = document.createElement("tr");
+        const tdActions = document.createElement("td");
+        tdActions.colSpan = 5;
+        tdActions.className = "actions-repas";
+        const btnSupprRepas = document.createElement("button");
+        btnSupprRepas.type = "button";
+        btnSupprRepas.className = "btn-suppr-repas-bas";
+        btnSupprRepas.textContent = "🗑 Supprimer " + repas[m].nom;
+        btnSupprRepas.addEventListener("click", function (e) {
+            e.stopPropagation();
+            supprimerRepas(m);
+        });
+        tdActions.appendChild(btnSupprRepas);
+        trActions.appendChild(tdActions);
+        listeArticles.appendChild(trActions);
     }
 
     document.getElementById("total-kcal").textContent = totalKcal.toFixed(2);
@@ -669,6 +722,16 @@ async function supprimerRepas(m) {
     popupInfo.classList.add("popup-cache");
     const photoId = repas[m].photoId;
     repas.splice(m, 1);
+    // Les repas après celui-ci remontent d'une place : on décale ceux qui étaient ouverts
+    const ouverts = [...repasOuverts];
+    repasOuverts.clear();
+    for (const k of ouverts) {
+        if (k < m) {
+            repasOuverts.add(k);
+        } else if (k > m) {
+            repasOuverts.add(k - 1);
+        }
+    }
     if (repas.length === 0) {
         repas.push({ nom: "repas 1", articles: [], photoId: null });
     }
@@ -929,8 +992,29 @@ function blobVersTexte(blob) {
     });
 }
 
-// Télécharge un fichier dans le dossier Téléchargements du téléphone
-function telechargerFichier(blob, nomFichier) {
+// Enregistre un fichier.
+// - Sur PC (Chrome/Edge) : une fenêtre demande OÙ l'enregistrer.
+// - Sur Android : le fichier va dans Téléchargements, sauf si Chrome est réglé
+//   pour demander l'emplacement (Paramètres > Téléchargements).
+async function telechargerFichier(blob, nomFichier) {
+    if (window.showSaveFilePicker) {
+        try {
+            const extension = nomFichier.slice(nomFichier.lastIndexOf("."));
+            const poignee = await window.showSaveFilePicker({
+                suggestedName: nomFichier,
+                types: [{ description: "Fichier Suivi Repas", accept: { [blob.type || "text/plain"]: [extension] } }]
+            });
+            const ecriture = await poignee.createWritable();
+            await ecriture.write(blob);
+            await ecriture.close();
+            return;
+        } catch (e) {
+            if (e.name === "AbortError") {
+                return; // fenêtre fermée sans choisir
+            }
+            // sinon : on passe au téléchargement classique
+        }
+    }
     const lien = document.createElement("a");
     lien.href = URL.createObjectURL(blob);
     lien.download = nomFichier;
@@ -945,7 +1029,7 @@ function telechargerFichier(blob, nomFichier) {
 // les fichiers à partager sont donc toujours envoyés en .txt.
 async function livrerFichier(blob, nomFichier, partager) {
     if (!partager) {
-        telechargerFichier(blob, nomFichier);
+        await telechargerFichier(blob, nomFichier);
         return;
     }
     const nomPartage = nomFichier.replace(/\.json$/, ".txt");
@@ -962,29 +1046,79 @@ async function livrerFichier(blob, nomFichier, partager) {
         }
     }
     // Partage refusé ou impossible : on télécharge à la place
-    telechargerFichier(blob, nomFichier);
+    await telechargerFichier(blob, nomFichier);
     alert("Le partage n'a pas marché sur ce téléphone. Le fichier a été mis dans Téléchargements : "
         + "tu peux l'envoyer sur Drive depuis l'appli Drive (bouton + puis Importer).");
+}
+
+// Garde seulement les jours de la période choisie
+// periode : "jour" (jour affiché), "3", "7", "30" (derniers jours) ou "tout"
+function filtrerJours(tousLesJours, periode) {
+    let jours;
+    let titre;
+    let suffixe;
+
+    if (periode === "jour") {
+        const date = formaterDate(dateCourante);
+        jours = tousLesJours.filter((j) => j.date === date);
+        titre = date;
+        suffixe = date;
+    } else if (periode === "tout") {
+        jours = tousLesJours.slice();
+        titre = "tout l'historique";
+        suffixe = "tout-" + formaterDate(new Date());
+    } else {
+        const nbJours = parseInt(periode, 10);
+        const debut = new Date();
+        debut.setDate(debut.getDate() - (nbJours - 1));
+        const dateDebut = formaterDate(debut);
+        const dateFin = formaterDate(new Date());
+        jours = tousLesJours.filter((j) => j.date >= dateDebut && j.date <= dateFin);
+        titre = `${dateDebut} → ${dateFin} (${nbJours} derniers jours)`;
+        suffixe = `${nbJours}-jours-${dateFin}`;
+    }
+
+    jours.sort((a, b) => a.date.localeCompare(b.date));
+    return { jours, titre, suffixe };
 }
 
 // ---- Sauvegarde complète (.json) ----
 async function exporterSauvegarde(partager) {
     try {
-        const jours = await lireTousLesJours();
-        const photos = await lireToutesLesPhotos();
-        const photosTexte = [];
-        for (const photo of photos) {
-            photosTexte.push({ id: photo.id, image: await blobVersTexte(photo.blob) });
+        const periode = document.getElementById("select-periode-sauvegarde").value;
+        const { jours, suffixe } = filtrerJours(await lireTousLesJours(), periode);
+
+        if (jours.length === 0) {
+            alert("Aucun jour enregistré sur cette période.");
+            return;
         }
+
+        // Seulement les photos des repas de la période
+        const idsUtiles = new Set();
+        for (const jour of jours) {
+            for (const r of jour.repas || []) {
+                if (r.photoId) {
+                    idsUtiles.add(r.photoId);
+                }
+            }
+        }
+        const photosTexte = [];
+        for (const photo of await lireToutesLesPhotos()) {
+            if (idsUtiles.has(photo.id)) {
+                photosTexte.push({ id: photo.id, image: await blobVersTexte(photo.blob) });
+            }
+        }
+
         const sauvegarde = {
             application: "suivi-repas",
             version: 1,
             exporteLe: new Date().toISOString(),
+            periode: periode,
             jours: jours,
             photos: photosTexte
         };
         const blob = new Blob([JSON.stringify(sauvegarde)], { type: "application/json" });
-        await livrerFichier(blob, `suivi-repas-sauvegarde-${formaterDate(new Date())}.json`, partager);
+        await livrerFichier(blob, `suivi-repas-sauvegarde-${suffixe}.json`, partager);
     } catch (e) {
         alert("Erreur pendant l'export : " + e.message);
     }
@@ -1008,28 +1142,7 @@ function ligneTableau(nom, g, kcal, prot, prix) {
 }
 
 async function construireResume(periode) {
-    const tousLesJours = await lireTousLesJours();
-    let jours;
-    let titrePeriode;
-
-    if (periode === "jour") {
-        const date = formaterDate(dateCourante);
-        jours = tousLesJours.filter((j) => j.date === date);
-        titrePeriode = date;
-    } else if (periode === "tout") {
-        jours = tousLesJours;
-        titrePeriode = "tout l'historique";
-    } else {
-        const nbJours = parseInt(periode, 10);
-        const debut = new Date();
-        debut.setDate(debut.getDate() - (nbJours - 1));
-        const dateDebut = formaterDate(debut);
-        const dateFin = formaterDate(new Date());
-        jours = tousLesJours.filter((j) => j.date >= dateDebut && j.date <= dateFin);
-        titrePeriode = `${dateDebut} → ${dateFin} (${nbJours} derniers jours)`;
-    }
-
-    jours.sort((a, b) => a.date.localeCompare(b.date));
+    const { jours, titre: titrePeriode } = filtrerJours(await lireTousLesJours(), periode);
 
     const nomUtilisateur = document.querySelector(".nom-utilisateur").textContent.trim();
     const lignes = [];
@@ -1100,11 +1213,8 @@ async function exporterResume(partager) {
         const periode = document.getElementById("select-periode").value;
         const texte = await construireResume(periode);
         const blob = new Blob([texte], { type: "text/plain" });
-        const suffixe = periode === "jour" ? formaterDate(dateCourante) : periode + "-jours-" + formaterDate(new Date());
-        const nom = periode === "tout"
-            ? `suivi-repas-resume-tout-${formaterDate(new Date())}.txt`
-            : `suivi-repas-resume-${suffixe}.txt`;
-        await livrerFichier(blob, nom, partager);
+        const { suffixe } = filtrerJours([], periode);
+        await livrerFichier(blob, `suivi-repas-resume-${suffixe}.txt`, partager);
     } catch (e) {
         alert("Erreur pendant la création du résumé : " + e.message);
     }
@@ -1130,16 +1240,28 @@ inputImport.addEventListener("change", async function () {
     if (!fichier) {
         return;
     }
-    try {
-        const sauvegarde = JSON.parse(await fichier.text());
-        if (sauvegarde.application !== "suivi-repas" || !Array.isArray(sauvegarde.jours)) {
-            alert("Ce fichier n'est pas une sauvegarde de Suivi Repas.");
-            return;
-        }
-        if (!confirm(`Importer ${sauvegarde.jours.length} jour(s) ? Les jours déjà présents avec la même date seront remplacés.`)) {
-            return;
-        }
 
+    let sauvegarde;
+    try {
+        sauvegarde = JSON.parse(await fichier.text());
+    } catch (e) {
+        alert(`« ${fichier.name} » n'est pas une sauvegarde complète.\n\n`
+            + "Choisis un fichier qui commence par « suivi-repas-sauvegarde ». "
+            + "Les fichiers « suivi-repas-resume » ne peuvent pas être importés.");
+        return;
+    }
+    if (!sauvegarde || sauvegarde.application !== "suivi-repas" || !Array.isArray(sauvegarde.jours)) {
+        alert(`« ${fichier.name} » n'est pas une sauvegarde de Suivi Repas.`);
+        return;
+    }
+
+    const dates = sauvegarde.jours.map((j) => j.date).sort();
+    const plage = dates.length > 1 ? `du ${dates[0]} au ${dates[dates.length - 1]}` : `le ${dates[0]}`;
+    if (!confirm(`Importer ${dates.length} jour(s) ${plage} ?\nLes jours déjà présents avec la même date seront remplacés.`)) {
+        return;
+    }
+
+    try {
         // Les photos reçoivent de nouveaux numéros : on garde la correspondance
         const correspondance = new Map();
         for (const photo of sauvegarde.photos || []) {
@@ -1148,19 +1270,27 @@ inputImport.addEventListener("change", async function () {
         }
 
         for (const jour of sauvegarde.jours) {
-            for (const r of jour.repas) {
+            for (const r of jour.repas || []) {
                 r.photoId = r.photoId ? (correspondance.get(r.photoId) || null) : null;
             }
-            await ecrireJour(jour.date, jour.repas);
+            await ecrireJour(jour.date, jour.repas || []);
         }
 
-        alert("Import terminé ✓");
+        alert(`Import terminé ✓ (${dates.length} jour(s))`);
         await chargerJour();
         afficherInfoStockage();
     } catch (e) {
-        alert("Fichier illisible : " + e.message);
+        alert("Erreur pendant l'import : " + e.message);
     }
 });
+
+// Fenêtre "Sauvegarde et export"
+const fenetreDonnees = document.getElementById("fenetre-donnees");
+document.getElementById("btn-ouvrir-donnees").addEventListener("click", function () {
+    afficherInfoStockage();
+    ouvrirFenetre(fenetreDonnees);
+});
+document.getElementById("btn-fermer-donnees").addEventListener("click", () => fermerFenetre(fenetreDonnees));
 
 // =====================================================================
 // 11. Navigation entre les jours
@@ -1183,6 +1313,7 @@ async function chargerJour() {
     urlsPhotos.clear();
 
     repas.length = 0;
+    repasOuverts.clear();
     if (donnees && donnees.repas && donnees.repas.length > 0) {
         repas.push(...donnees.repas);
     } else {

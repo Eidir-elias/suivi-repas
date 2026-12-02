@@ -633,7 +633,7 @@ tfoot td.bande-separation {
     margin-top: 22px;
 }
 
-#select-periode {
+.select-periode {
     width: 100%;
     padding: 11px 12px;
     font-size: 16px;
@@ -858,4 +858,87 @@ tfoot td.bande-separation {
 
 #popup-info.popup-cache {
     display: none;
+}
+
+/* ---- Repas pliés / dépliés ---- */
+.bandeau-repas .fleche-repas {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 13px;
+    transition: transform 0.2s ease;
+}
+
+.bandeau-repas .fleche-repas.ouverte {
+    transform: translateY(-50%) rotate(180deg);
+}
+
+#liste-articles td.resume-repas {
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    background-color: #f8fafc;
+}
+
+.resume-repas .r-kcal { color: #ea580c; }
+.resume-repas .r-prot { color: #3321bc; }
+.resume-repas .r-prix { color: #09b82c; white-space: nowrap; }
+.resume-repas .r-nb { color: #64748b; font-weight: 600; }
+.resume-repas .vide { color: #94a3b8; font-weight: 600; }
+
+#liste-articles td.actions-repas {
+    text-align: right;
+    padding: 6px 8px;
+}
+
+#liste-articles td .btn-suppr-repas-bas {
+    width: auto;
+    height: auto;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    background-color: #fee2e2;
+    color: #dc2626;
+    border-radius: 6px;
+}
+
+/* ---- Bouton et fenêtre "Sauvegarde et export" ---- */
+.btn-ouvrir-donnees {
+    width: 100%;
+    margin-top: 4px;
+    padding: 13px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+    background-color: #ffffff;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+    cursor: pointer;
+}
+
+.fenetre-bas {
+    z-index: 1500;
+    align-items: flex-end;
+    padding: 0;
+}
+
+.feuille-bas {
+    width: 100%;
+    max-width: 540px;
+    max-height: 92vh;
+    overflow-y: auto;
+    border-radius: 18px 18px 0 0 !important;
+    padding-bottom: 24px !important;
+}
+
+.feuille-bas .btn-annuler {
+    margin-top: 18px;
+}
+
+.ligne-resume {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 10px;
 }
