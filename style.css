@@ -942,3 +942,541 @@ tfoot td.bande-separation {
     justify-content: space-between;
     gap: 4px 10px;
 }
+
+/* =====================================================================
+   Version 3 : formulaire compact, fiche repas, chrono, suggestions,
+   import Claude et nouveau design plus coloré
+   ===================================================================== */
+:root {
+    --bleu: #2563eb;
+    --violet: #7c3aed;
+    --rose: #db2777;
+    --orange: #ea580c;
+    --vert: #16a34a;
+    --cyan: #0891b2;
+    --texte: #0f172a;
+    --gris: #64748b;
+}
+
+body {
+    background:
+        radial-gradient(circle at 0% 0%, rgba(124, 58, 237, 0.10), transparent 45%),
+        radial-gradient(circle at 100% 30%, rgba(8, 145, 178, 0.10), transparent 40%),
+        linear-gradient(180deg, #eef2ff 0%, #f1f5f9 50%, #ecfeff 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+}
+
+.nom-utilisateur {
+    background: linear-gradient(90deg, var(--bleu), var(--violet));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+/* Barre de date colorée */
+h1 {
+    background: linear-gradient(120deg, var(--bleu), var(--violet));
+    color: #ffffff;
+    box-shadow: 0 8px 24px rgba(79, 70, 229, 0.30);
+}
+
+#btn-jour-prec,
+#btn-jour-suiv {
+    background-color: rgba(255, 255, 255, 0.20);
+    color: #ffffff;
+}
+
+#btn-jour-prec:hover,
+#btn-jour-suiv:hover {
+    background-color: rgba(255, 255, 255, 0.35);
+}
+
+/* Les 3 totaux du haut */
+.resume-case {
+    position: relative;
+    overflow: hidden;
+    border: 1.5px solid transparent;
+    transition: transform 0.2s ease;
+}
+
+.resume-case::before {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    font-size: 14px;
+    opacity: 0.8;
+}
+
+.resume-kcal { background: linear-gradient(135deg, #fff7ed, #ffedd5); border-color: #fed7aa; }
+.resume-prot { background: linear-gradient(135deg, #eef2ff, #e0e7ff); border-color: #c7d2fe; }
+.resume-prix { background: linear-gradient(135deg, #f0fdf4, #dcfce7); border-color: #bbf7d0; }
+.resume-kcal::before { content: "🔥"; }
+.resume-prot::before { content: "💪"; }
+.resume-prix::before { content: "💶"; }
+
+@keyframes saut {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.08); }
+    100% { transform: scale(1); }
+}
+
+.resume-case.saut {
+    animation: saut 0.35s ease;
+}
+
+/* Tableau */
+table {
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+}
+
+thead th {
+    background: linear-gradient(90deg, #1e293b, #312e81);
+}
+
+@keyframes apparition-ligne {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+#liste-articles tr {
+    animation: apparition-ligne 0.2s ease;
+}
+
+#liste-articles td.cellule-nom:active,
+.cellule-cliquable:active {
+    background-color: #e0e7ff;
+}
+
+/* Bandeaux de repas : une couleur par repas */
+.bandeau-repas { color: #ffffff; }
+.bandeau-repas.couleur-0 { background: linear-gradient(90deg, #0ea5e9, #2563eb); }
+.bandeau-repas.couleur-1 { background: linear-gradient(90deg, #8b5cf6, #6d28d9); }
+.bandeau-repas.couleur-2 { background: linear-gradient(90deg, #14b8a6, #0f766e); }
+.bandeau-repas.couleur-3 { background: linear-gradient(90deg, #f59e0b, #ea580c); }
+.bandeau-repas.couleur-4 { background: linear-gradient(90deg, #ec4899, #be185d); }
+
+.bandeau-repas:active {
+    filter: brightness(0.95);
+}
+
+/* Grande flèche, facile à toucher */
+#liste-articles td .fleche-repas {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 36px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+    font-size: 13px;
+    cursor: pointer;
+    transition: transform 0.25s ease, background-color 0.15s ease;
+}
+
+#liste-articles td .fleche-repas.ouverte {
+    transform: translateY(-50%) rotate(180deg);
+}
+
+#liste-articles td .fleche-repas:active {
+    background-color: rgba(255, 255, 255, 0.45);
+}
+
+.chrono-bandeau {
+    margin-left: 8px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.25);
+    font-size: 11px;
+    letter-spacing: 0;
+    animation: clignote 1.6s ease-in-out infinite;
+}
+
+@keyframes clignote {
+    50% { background-color: rgba(255, 255, 255, 0.45); }
+}
+
+/* Boutons sous le tableau */
+.actions-principales {
+    margin-top: 4px;
+}
+
+#btn-ouvrir-ajout {
+    background: linear-gradient(120deg, var(--bleu), var(--violet));
+    box-shadow: 0 8px 20px rgba(79, 70, 229, 0.30);
+    transition: transform 0.12s ease, box-shadow 0.2s ease;
+}
+
+#btn-ouvrir-ajout:active {
+    transform: scale(0.98);
+    box-shadow: 0 4px 10px rgba(79, 70, 229, 0.25);
+}
+
+.ligne-2-boutons {
+    display: flex;
+    gap: 8px;
+}
+
+.ligne-2-boutons button {
+    flex: 1;
+    padding: 12px 6px;
+    font-size: 14px;
+    font-weight: 700;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: transform 0.12s ease;
+}
+
+.ligne-2-boutons button:active {
+    transform: scale(0.97);
+}
+
+.actions-principales #btn-ajouter-repas {
+    width: auto;
+    margin-top: 0;
+    padding: 12px 6px;
+    font-size: 14px;
+}
+
+#btn-ouvrir-import-repas {
+    color: #ffffff;
+    background: linear-gradient(120deg, #f59e0b, var(--rose));
+    border: none;
+    box-shadow: 0 6px 16px rgba(219, 39, 119, 0.25);
+}
+
+.btn-ouvrir-donnees {
+    transition: transform 0.12s ease;
+}
+
+.btn-ouvrir-donnees:active {
+    transform: scale(0.98);
+}
+
+/* Fenêtres : fond flou + animation */
+.fenetre {
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+}
+
+@keyframes monte {
+    from { transform: translateY(40px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+@keyframes zoom {
+    from { transform: scale(0.94); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+.fenetre-article #formulaire-article,
+.feuille-bas {
+    animation: monte 0.22s ease-out;
+}
+
+.fiche-article,
+.fiche-repas-contenu {
+    animation: zoom 0.18s ease-out;
+}
+
+/* ---- Formulaire compact : tout doit tenir au-dessus du clavier ---- */
+.fenetre-article #formulaire-article {
+    gap: 4px;
+    padding: 12px 14px 14px;
+    max-height: 100%;
+}
+
+.ligne-titre-form {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.ligne-titre-form .titre-formulaire {
+    flex: 1;
+    margin: 0;
+    font-size: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#formulaire-article .ligne-titre-form select {
+    width: auto;
+    max-width: 50%;
+    padding: 7px 10px;
+    font-size: 15px;
+}
+
+#formulaire-article label {
+    margin-top: 2px;
+    font-size: 12px;
+}
+
+#formulaire-article input {
+    padding: 8px 10px;
+    font-size: 16px;
+}
+
+.ligne-aliment {
+    display: flex;
+    gap: 8px;
+}
+
+.ligne-aliment .champ-avec-effacer {
+    flex: 1;
+}
+
+#btn-scanner.btn-scan-icone {
+    width: 46px;
+    flex-shrink: 0;
+    padding: 0;
+    font-size: 20px;
+    color: #ffffff;
+    background: linear-gradient(135deg, var(--cyan), var(--bleu));
+    border-radius: 9px;
+}
+
+.grille-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 10px;
+}
+
+.grille-2 > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.message-produit {
+    margin-top: 0;
+    padding: 6px 10px;
+    font-size: 13px;
+}
+
+#formulaire-article .boutons-article {
+    margin-top: 10px;
+}
+
+.boutons-article .btn-annuler {
+    width: auto;
+    margin-top: 0;
+    flex: 1;
+}
+
+.boutons-article .btn-vert {
+    flex: 1.6;
+}
+
+.boutons-article .btn-rouge {
+    flex: 0 0 52px;
+    padding: 0;
+}
+
+.boutons-article button {
+    padding: 12px 8px;
+    transition: transform 0.12s ease;
+}
+
+/* Suggestions sous le champ Aliment */
+.suggestions {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 10;
+    background-color: #ffffff;
+    border: 1.5px solid #c7d2fe;
+    border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+    overflow: hidden;
+    animation: zoom 0.12s ease-out;
+}
+
+.suggestion {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding: 10px 12px;
+    border: none;
+    border-bottom: 1px solid #eef2ff;
+    background: none;
+    text-align: left;
+    font-size: 15px;
+    color: var(--texte);
+    cursor: pointer;
+}
+
+.suggestion:last-child {
+    border-bottom: none;
+}
+
+.suggestion:active {
+    background-color: #eef2ff;
+}
+
+.suggestion small {
+    color: var(--gris);
+    white-space: nowrap;
+    font-size: 12px;
+}
+
+/* ---- Fiche d'un repas ---- */
+.fiche-repas-contenu {
+    position: relative;
+    padding: 20px 18px 18px;
+}
+
+.fr-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+}
+
+.fr-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 2px;
+    border-radius: 10px;
+}
+
+.fr-stat span {
+    font-size: 17px;
+    font-weight: 800;
+}
+
+.fr-stat small {
+    font-size: 11px;
+    color: var(--gris);
+    font-weight: 600;
+}
+
+.fr-stat.kcal { background-color: #fff7ed; }
+.fr-stat.kcal span { color: var(--orange); }
+.fr-stat.prot { background-color: #eef2ff; }
+.fr-stat.prot span { color: #3321bc; }
+.fr-stat.prix { background-color: #f0fdf4; }
+.fr-stat.prix span { color: var(--vert); }
+.fr-stat.nb { background-color: #f1f5f9; }
+
+.fr-chrono {
+    text-align: center;
+    padding: 12px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #ecfeff, #eef2ff);
+}
+
+.fr-chrono-titre {
+    font-size: 13px;
+    font-weight: 700;
+    color: #334155;
+}
+
+.fr-chrono-temps {
+    font-size: 36px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #1e293b;
+    line-height: 1.2;
+}
+
+.fr-chrono-temps.en-cours {
+    color: var(--cyan);
+}
+
+.fr-chrono-etat {
+    font-size: 12px;
+    color: var(--gris);
+    margin-bottom: 8px;
+}
+
+.fr-chrono-boutons {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+}
+
+.fenetre-contenu .fr-chrono-boutons button {
+    flex: 1;
+    padding: 10px 6px;
+    font-size: 14px;
+}
+
+.fenetre-contenu .fr-chrono-boutons .btn-gris {
+    flex: 0 0 46px;
+}
+
+.fenetre-contenu .btn-vert { background-color: var(--vert); }
+.fenetre-contenu .btn-orange { background-color: #f59e0b; }
+.fenetre-contenu .btn-bleu { background-color: var(--bleu); }
+.fenetre-contenu .btn-gris { background-color: #e2e8f0; color: var(--texte); }
+
+.fr-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: #334155;
+}
+
+#fr-note,
+#texte-import-repas {
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 15px;
+    font-family: inherit;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 10px;
+    background-color: #f8fafc;
+    resize: vertical;
+}
+
+#fr-note:focus,
+#texte-import-repas:focus {
+    outline: none;
+    border-color: var(--violet);
+    box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.15);
+}
+
+#texte-import-repas {
+    font-family: ui-monospace, monospace;
+    font-size: 13px;
+    margin: 8px 0;
+}
+
+/* Boutons qui réagissent au toucher */
+button:active {
+    transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+.btn-effacer:active {
+    transform: translateY(-50%) scale(0.92);
+}
+
+#liste-articles td.bandeau-repas {
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+thead tr {
+    background: linear-gradient(90deg, #1e293b, #312e81);
+}
+
+thead th {
+    background: transparent;
+}

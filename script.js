@@ -380,9 +380,20 @@ function afficher() {
         const trBandeau = document.createElement("tr");
         const tdBandeau = document.createElement("td");
         tdBandeau.colSpan = 5;
-        tdBandeau.className = "bandeau-repas";
+        tdBandeau.className = "bandeau-repas couleur-" + (m % 5);
         tdBandeau.textContent = repas[m].nom;
-        tdBandeau.addEventListener("click", () => basculerRepas(m));
+        if (repas[m].note && repas[m].note.trim() !== "") {
+            tdBandeau.textContent += " 📝";
+        }
+        if (repas[m].chrono && repas[m].chrono.debut) {
+            const chronoBandeau = document.createElement("span");
+            chronoBandeau.className = "chrono-bandeau";
+            chronoBandeau.dataset.repas = m;
+            chronoBandeau.textContent = "⏱ " + formaterDuree(tempsChrono(repas[m]));
+            tdBandeau.appendChild(chronoBandeau);
+        }
+        // Appui sur le bandeau (le nom) : fiche du repas
+        tdBandeau.addEventListener("click", () => ouvrirFicheRepas(m));
 
         const btnPhoto = document.createElement("button");
         btnPhoto.type = "button";
@@ -402,9 +413,16 @@ function afficher() {
         });
         tdBandeau.appendChild(btnPhoto);
 
-        const fleche = document.createElement("span");
+        // Flèche : ouvre / ferme le repas
+        const fleche = document.createElement("button");
+        fleche.type = "button";
         fleche.className = "fleche-repas" + (ouvert ? " ouverte" : "");
         fleche.textContent = "▼";
+        fleche.setAttribute("aria-label", ouvert ? "Fermer le repas" : "Ouvrir le repas");
+        fleche.addEventListener("click", function (e) {
+            e.stopPropagation();
+            basculerRepas(m);
+        });
         tdBandeau.appendChild(fleche);
 
         trBandeau.appendChild(tdBandeau);
@@ -479,22 +497,6 @@ function afficher() {
             listeArticles.appendChild(tr);
         }
 
-        // Dernière ligne du repas ouvert : supprimer le repas
-        const trActions = document.createElement("tr");
-        const tdActions = document.createElement("td");
-        tdActions.colSpan = 5;
-        tdActions.className = "actions-repas";
-        const btnSupprRepas = document.createElement("button");
-        btnSupprRepas.type = "button";
-        btnSupprRepas.className = "btn-suppr-repas-bas";
-        btnSupprRepas.textContent = "🗑 Supprimer " + repas[m].nom;
-        btnSupprRepas.addEventListener("click", function (e) {
-            e.stopPropagation();
-            supprimerRepas(m);
-        });
-        tdActions.appendChild(btnSupprRepas);
-        trActions.appendChild(tdActions);
-        listeArticles.appendChild(trActions);
     }
 
     document.getElementById("total-kcal").textContent = totalKcal.toFixed(2);
@@ -502,9 +504,22 @@ function afficher() {
     document.getElementById("total-prix").textContent = totalPrix.toFixed(2) + " €";
 
     // Le même total, affiché en haut sous la date
-    document.getElementById("haut-kcal").textContent = Math.round(totalKcal);
-    document.getElementById("haut-prot").textContent = totalProt.toFixed(1);
-    document.getElementById("haut-prix").textContent = totalPrix.toFixed(2);
+    changerAvecAnimation("haut-kcal", String(Math.round(totalKcal)));
+    changerAvecAnimation("haut-prot", totalProt.toFixed(1));
+    changerAvecAnimation("haut-prix", totalPrix.toFixed(2));
+}
+
+// Change un chiffre et le fait "sauter" s'il a changé
+function changerAvecAnimation(id, valeur) {
+    const element = document.getElementById(id);
+    if (element.textContent === valeur) {
+        return;
+    }
+    element.textContent = valeur;
+    const carte = element.parentElement;
+    carte.classList.remove("saut");
+    void carte.offsetWidth; // relance l'animation
+    carte.classList.add("saut");
 }
 
 // =====================================================================
@@ -552,9 +567,6 @@ function fermerFormulaire() {
     fermerFenetre(fenetreArticle);
 }
 
-actionsFermeture.set(fenetreArticle, function () {
-    articleEnModification = null;
-});
 
 // Vérifie les champs et renvoie l'article, ou null s'il y a une erreur
 function lireFormulaire() {
@@ -621,6 +633,8 @@ btnValiderArticle.addEventListener("click", async function () {
     const repasChoisi = parseInt(selectRepas.value, 10) || 0;
 
     // --- Mode ajout : on ajoute, on vide les champs, la fenêtre reste ouverte
+    ajouterAuCatalogue(article, formaterDate(dateCourante));
+
     if (articleEnModification === null) {
         repas[repasChoisi].articles.push(article);
         await sauvegarder();
@@ -717,7 +731,7 @@ document.getElementById("btn-fiche-supprimer").addEventListener("click", async f
 // Suppression d'un repas (bouton ✕ dans la fiche du repas)
 async function supprimerRepas(m) {
     if (!confirm(`Es-tu sûr de vouloir supprimer ${repas[m].nom} et tous ses articles ?`)) {
-        return;
+        return false;
     }
     popupInfo.classList.add("popup-cache");
     const photoId = repas[m].photoId;
@@ -745,7 +759,427 @@ async function supprimerRepas(m) {
     mettreAJourSelectRepas();
     selectRepas.value = Math.min(m, repas.length - 1);
     afficher();
+    return true;
 }
+
+// =====================================================================
+// 6 ter. Fiche d'un repas : total, chronomètre, notes, suppression
+// =====================================================================
+const fenetreRepas = document.getElementById("fenetre-repas");
+const champNote = document.getElementById("fr-note");
+let repasFiche = null;
+let minuteurNote = null;
+
+function tempsChrono(r) {
+    const c = r.chrono;
+    if (!c) {
+        return 0;
+    }
+    return c.total + (c.debut ? Date.now() - c.debut : 0);
+}
+
+function formaterDuree(ms) {
+    const secondes = Math.floor(ms / 1000);
+    const h = Math.floor(secondes / 3600);
+    const m = String(Math.floor((secondes % 3600) / 60)).padStart(2, "0");
+    const sec = String(secondes % 60).padStart(2, "0");
+    return h > 0 ? `${h}:${m}:${sec}` : `${m}:${sec}`;
+}
+
+function dureeLisible(ms) {
+    const minutes = Math.round(ms / 60000);
+    if (minutes === 0) {
+        return "moins d'1 min";
+    }
+    if (minutes < 60) {
+        return minutes + " min";
+    }
+    return Math.floor(minutes / 60) + " h " + String(minutes % 60).padStart(2, "0");
+}
+
+function ouvrirFicheRepas(m) {
+    popupInfo.classList.add("popup-cache");
+    repasFiche = m;
+    remplirFicheRepas();
+    ouvrirFenetre(fenetreRepas);
+}
+
+function remplirFicheRepas() {
+    const r = repas[repasFiche];
+    let kcal = 0;
+    let prot = 0;
+    let prix = 0;
+    for (const a of r.articles) {
+        kcal += (a.grammes * a.kcal100) / 100;
+        prot += (a.grammes * a.prot100) / 100;
+        prix += (a.grammes * a.prixKg) / 1000;
+    }
+    document.getElementById("fr-titre").textContent = r.nom;
+    document.getElementById("fr-kcal").textContent = kcal.toFixed(0);
+    document.getElementById("fr-prot").textContent = prot.toFixed(1);
+    document.getElementById("fr-prix").textContent = prix.toFixed(2);
+    document.getElementById("fr-nb").textContent = r.articles.length;
+    champNote.value = r.note || "";
+    majChronoFiche();
+}
+
+function majChronoFiche() {
+    const r = repas[repasFiche];
+    const c = r.chrono || { total: 0, debut: null, termine: false };
+    const enCours = Boolean(c.debut);
+    const aDuTemps = c.total > 0 || enCours;
+
+    document.getElementById("fr-chrono-temps").textContent = formaterDuree(tempsChrono(r));
+    document.getElementById("fr-chrono-temps").classList.toggle("en-cours", enCours);
+    document.getElementById("fr-chrono-etat").textContent =
+        enCours ? "En cours…" : c.termine ? "Terminé ✓" : aDuTemps ? "En pause" : "Pas encore démarré";
+
+    const demarrer = document.getElementById("btn-chrono-demarrer");
+    demarrer.textContent = aDuTemps ? "▶ Reprendre" : "▶ Démarrer";
+    demarrer.classList.toggle("cache", enCours);
+    document.getElementById("btn-chrono-pause").classList.toggle("cache", !enCours);
+    document.getElementById("btn-chrono-terminer").classList.toggle("cache", !aDuTemps || c.termine);
+    document.getElementById("btn-chrono-reset").classList.toggle("cache", !aDuTemps || enCours);
+}
+
+async function changerChrono(action) {
+    const r = repas[repasFiche];
+    if (!r.chrono) {
+        r.chrono = { total: 0, debut: null, termine: false };
+    }
+    const c = r.chrono;
+    if (action === "demarrer") {
+        c.debut = Date.now();
+        c.termine = false;
+    } else if (action === "pause" || action === "terminer") {
+        if (c.debut) {
+            c.total += Date.now() - c.debut;
+            c.debut = null;
+        }
+        c.termine = action === "terminer";
+    } else if (action === "reset") {
+        if (!confirm("Remettre le chronomètre à zéro ?")) {
+            return;
+        }
+        r.chrono = null;
+    }
+    await sauvegarder();
+    majChronoFiche();
+    afficher();
+}
+
+document.getElementById("btn-chrono-demarrer").addEventListener("click", () => changerChrono("demarrer"));
+document.getElementById("btn-chrono-pause").addEventListener("click", () => changerChrono("pause"));
+document.getElementById("btn-chrono-terminer").addEventListener("click", () => changerChrono("terminer"));
+document.getElementById("btn-chrono-reset").addEventListener("click", () => changerChrono("reset"));
+
+// Toutes les secondes : on met à jour les chronos qui tournent
+setInterval(function () {
+    if (repasFiche !== null && !fenetreRepas.classList.contains("cache") && repas[repasFiche]) {
+        document.getElementById("fr-chrono-temps").textContent = formaterDuree(tempsChrono(repas[repasFiche]));
+    }
+    for (const span of document.querySelectorAll(".chrono-bandeau")) {
+        const r = repas[span.dataset.repas];
+        if (r) {
+            span.textContent = "⏱ " + formaterDuree(tempsChrono(r));
+        }
+    }
+}, 1000);
+
+// La note est enregistrée pendant qu'on écrit
+champNote.addEventListener("input", function () {
+    if (repasFiche === null || !repas[repasFiche]) {
+        return;
+    }
+    repas[repasFiche].note = champNote.value;
+    clearTimeout(minuteurNote);
+    minuteurNote = setTimeout(sauvegarder, 500);
+});
+
+actionsFermeture.set(fenetreRepas, function () {
+    clearTimeout(minuteurNote);
+    sauvegarder();
+    afficher();
+    repasFiche = null;
+});
+
+document.getElementById("btn-fermer-fiche-repas").addEventListener("click", () => fermerFenetre(fenetreRepas));
+
+document.getElementById("btn-supprimer-repas").addEventListener("click", async function () {
+    const m = repasFiche;
+    clearTimeout(minuteurNote);
+    if (await supprimerRepas(m)) {
+        repasFiche = null;
+        fermerFenetre(fenetreRepas);
+    }
+});
+
+// =====================================================================
+// 6 quater. Suggestions pendant qu'on écrit le nom d'un aliment
+// =====================================================================
+const catalogue = new Map(); // nom simplifié -> dernières valeurs connues
+const boiteSuggestions = document.getElementById("suggestions");
+
+function simplifier(texte) {
+    return texte.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+}
+
+function ajouterAuCatalogue(article, date) {
+    const cle = simplifier(article.nom);
+    const existant = catalogue.get(cle);
+    if (!existant || existant.date <= date) {
+        catalogue.set(cle, {
+            nom: article.nom,
+            kcal100: article.kcal100,
+            prot100: article.prot100,
+            prixKg: article.prixKg,
+            date: date
+        });
+    }
+}
+
+async function construireCatalogue() {
+    catalogue.clear();
+    for (const jour of await lireTousLesJours()) {
+        for (const r of jour.repas || []) {
+            for (const a of r.articles || []) {
+                ajouterAuCatalogue(a, jour.date);
+            }
+        }
+    }
+}
+
+function cacherSuggestions() {
+    boiteSuggestions.classList.add("cache");
+    boiteSuggestions.innerHTML = "";
+}
+
+function afficherSuggestions() {
+    const recherche = simplifier(inputAliment.value);
+    if (recherche === "") {
+        cacherSuggestions();
+        return;
+    }
+    const debutMot = [];
+    const contient = [];
+    for (const [cle, valeurs] of catalogue) {
+        if (cle === recherche) {
+            continue; // déjà écrit en entier
+        }
+        if (cle.startsWith(recherche)) {
+            debutMot.push(valeurs);
+        } else if (cle.includes(recherche)) {
+            contient.push(valeurs);
+        }
+    }
+    const resultats = debutMot.concat(contient).slice(0, 6);
+    if (resultats.length === 0) {
+        cacherSuggestions();
+        return;
+    }
+    boiteSuggestions.innerHTML = "";
+    for (const v of resultats) {
+        const bouton = document.createElement("button");
+        bouton.type = "button";
+        bouton.className = "suggestion";
+        const nom = document.createElement("strong");
+        nom.textContent = v.nom;
+        const details = document.createElement("small");
+        details.textContent = `${v.kcal100} kcal · ${v.prot100} g prot`;
+        bouton.append(nom, details);
+        // pointerdown : avant que le champ perde le focus
+        bouton.addEventListener("pointerdown", function (e) {
+            e.preventDefault();
+            choisirSuggestion(v);
+        });
+        boiteSuggestions.appendChild(bouton);
+    }
+    boiteSuggestions.classList.remove("cache");
+}
+
+function choisirSuggestion(v) {
+    effacerErreurs();
+    inputAliment.value = v.nom;
+    inputCalories.value = v.kcal100;
+    inputProteines.value = v.prot100;
+    inputPrixKg.value = v.prixKg ? v.prixKg : "";
+    mettreAJourBoutonEffacer();
+    cacherSuggestions();
+    inputGrammes.focus(); // les grammes restent à remplir
+}
+
+inputAliment.addEventListener("input", afficherSuggestions);
+inputAliment.addEventListener("focus", afficherSuggestions);
+inputAliment.addEventListener("blur", () => setTimeout(cacherSuggestions, 150));
+actionsFermeture.set(fenetreArticle, function () {
+    articleEnModification = null;
+    cacherSuggestions();
+});
+
+// =====================================================================
+// 6 quinquies. Remplir un repas avec le texte du projet Claude
+// Format : "#SUIVI-REPAS titre" puis "aliment ; grammes ; kcal/100g ; prot/100g ; prix/kg"
+// =====================================================================
+const fenetreImportRepas = document.getElementById("fenetre-import-repas");
+const texteImportRepas = document.getElementById("texte-import-repas");
+const selectRepasImport = document.getElementById("select-repas-import");
+const messageImportRepas = document.getElementById("message-import-repas");
+
+function lireNombre(texte) {
+    return parseFloat(String(texte).replace(",", ".").replace(/[^0-9.\-]/g, ""));
+}
+
+function analyserTexteClaude(texte) {
+    const blocs = [];
+    let courant = null;
+    let ignorees = 0;
+
+    for (let ligne of texte.split(/\r?\n/)) {
+        ligne = ligne.trim();
+        if (ligne === "" || ligne.startsWith("```")) {
+            continue;
+        }
+        const entete = ligne.match(/^#*\s*SUIVI-REPAS\s*:?\s*(.*)$/i);
+        if (entete) {
+            courant = { titre: entete[1].trim(), articles: [] };
+            blocs.push(courant);
+            continue;
+        }
+        let morceaux;
+        if (ligne.includes(";")) {
+            morceaux = ligne.split(";");
+        } else if (ligne.includes("|")) {
+            morceaux = ligne.split("|");
+        } else {
+            continue; // phrase normale : on l'ignore
+        }
+        morceaux = morceaux.map((x) => x.trim());
+        if (morceaux[0] === "") {
+            morceaux.shift(); // tableau markdown "| a | b |"
+        }
+        if (morceaux[morceaux.length - 1] === "") {
+            morceaux.pop();
+        }
+        if (!/\d/.test(ligne) || morceaux.length < 4) {
+            continue; // ligne d'en-tête ou de séparation
+        }
+        const nom = morceaux[0].replace(/^[-*•]\s*/, "");
+        const grammes = lireNombre(morceaux[1]);
+        const kcal100 = lireNombre(morceaux[2]);
+        const prot100 = lireNombre(morceaux[3]);
+        const prixKg = morceaux.length > 4 ? lireNombre(morceaux[4]) : 0;
+
+        if (nom === "" || isNaN(grammes) || grammes <= 0 || isNaN(kcal100) || isNaN(prot100)) {
+            ignorees++;
+            continue;
+        }
+        if (!courant) {
+            courant = { titre: "", articles: [] };
+            blocs.push(courant);
+        }
+        courant.articles.push({
+            nom: nom,
+            grammes: grammes,
+            kcal100: kcal100,
+            prot100: prot100,
+            prixKg: isNaN(prixKg) ? 0 : prixKg
+        });
+    }
+    return { blocs: blocs.filter((b) => b.articles.length > 0), ignorees: ignorees };
+}
+
+function ouvrirImportRepas() {
+    selectRepasImport.innerHTML = "";
+    const nouveau = document.createElement("option");
+    nouveau.value = "nouveau";
+    nouveau.textContent = "➕ Un nouveau repas";
+    selectRepasImport.appendChild(nouveau);
+    for (let m = 0; m < repas.length; m++) {
+        const option = document.createElement("option");
+        option.value = m;
+        option.textContent = repas[m].nom + (repas[m].articles.length ? ` (${repas[m].articles.length} articles)` : " (vide)");
+        selectRepasImport.appendChild(option);
+    }
+    // Si le dernier repas est vide, on le propose par défaut
+    const dernier = repas.length - 1;
+    selectRepasImport.value = repas[dernier] && repas[dernier].articles.length === 0 ? String(dernier) : "nouveau";
+    texteImportRepas.value = "";
+    messageImportRepas.classList.add("cache");
+    ouvrirFenetre(fenetreImportRepas);
+}
+
+function messageImport(texte, type) {
+    messageImportRepas.textContent = texte;
+    messageImportRepas.className = "message-produit " + type;
+}
+
+document.getElementById("btn-ouvrir-import-repas").addEventListener("click", ouvrirImportRepas);
+document.getElementById("btn-annuler-import-repas").addEventListener("click", () => fermerFenetre(fenetreImportRepas));
+
+document.getElementById("btn-coller-import-repas").addEventListener("click", async function () {
+    try {
+        texteImportRepas.value = await navigator.clipboard.readText();
+    } catch (e) {
+        messageImport("Collage automatique refusé : appuie longuement dans la case puis « Coller ».", "erreur-produit");
+    }
+});
+
+const inputFichierImportRepas = document.getElementById("input-fichier-import-repas");
+document.getElementById("btn-fichier-import-repas").addEventListener("click", function () {
+    inputFichierImportRepas.value = "";
+    inputFichierImportRepas.click();
+});
+inputFichierImportRepas.addEventListener("change", async function () {
+    const fichier = inputFichierImportRepas.files[0];
+    if (fichier) {
+        texteImportRepas.value = await fichier.text();
+    }
+});
+
+document.getElementById("btn-valider-import-repas").addEventListener("click", async function () {
+    const { blocs, ignorees } = analyserTexteClaude(texteImportRepas.value);
+    if (blocs.length === 0) {
+        messageImport("Aucune ligne lisible. Format attendu : aliment ; grammes ; kcal/100 g ; prot/100 g ; prix/kg", "erreur-produit");
+        return;
+    }
+
+    const destination = selectRepasImport.value;
+    const date = formaterDate(dateCourante);
+    let nbArticles = 0;
+    let premierRepas = null;
+
+    for (const bloc of blocs) {
+        let m;
+        if (destination === "nouveau") {
+            repas.push({ nom: "repas " + (repas.length + 1), articles: [], photoId: null, note: "" });
+            m = repas.length - 1;
+        } else {
+            m = parseInt(destination, 10);
+        }
+        if (premierRepas === null) {
+            premierRepas = m;
+        }
+        for (const a of bloc.articles) {
+            repas[m].articles.push(a);
+            ajouterAuCatalogue(a, date);
+            nbArticles++;
+        }
+        if (bloc.titre) {
+            const note = repas[m].note || "";
+            repas[m].note = note ? note + "\n" + bloc.titre : bloc.titre;
+        }
+        repasOuverts.add(m);
+    }
+
+    await sauvegarder();
+    mettreAJourSelectRepas();
+    selectRepas.value = premierRepas;
+    afficher();
+    fermerFenetre(fenetreImportRepas);
+    alert(`✓ ${nbArticles} aliment(s) ajouté(s)`
+        + (ignorees ? `\n${ignorees} ligne(s) ignorée(s) car incomplète(s).` : "")
+        + "\nVérifie les grammes : tu peux tout modifier en appuyant sur le nom d'un aliment.");
+});
 
 // =====================================================================
 // 7. Ajout d'un repas
@@ -754,7 +1188,8 @@ btnAjouterRepas.addEventListener("click", async function () {
     repas.push({
         nom: "repas " + (repas.length + 1),
         articles: [],
-        photoId: null
+        photoId: null,
+        note: ""
     });
     await sauvegarder();
     mettreAJourSelectRepas();
@@ -1136,9 +1571,10 @@ function colonne(texte, largeur, aDroite) {
     return aDroite ? texte.padStart(largeur) : texte.padEnd(largeur);
 }
 
-function ligneTableau(nom, g, kcal, prot, prix) {
-    return colonne(nom, 28) + " | " + colonne(g, 6, true) + " | " + colonne(kcal, 7, true)
-        + " | " + colonne(prot, 7, true) + " | " + colonne(prix, 6, true);
+function ligneTableau(nom, g, kcal100, prot100, prixKg, kcal, prot, prix) {
+    return colonne(nom, 26) + " | " + colonne(g, 5, true)
+        + " | " + colonne(kcal100, 6, true) + " | " + colonne(prot100, 6, true) + " | " + colonne(prixKg, 6, true)
+        + " | " + colonne(kcal, 6, true) + " | " + colonne(prot, 5, true) + " | " + colonne(prix, 5, true);
 }
 
 async function construireResume(periode) {
@@ -1148,7 +1584,7 @@ async function construireResume(periode) {
     const lignes = [];
     lignes.push(`SUIVI REPAS — ${nomUtilisateur}`);
     lignes.push(`Période : ${titrePeriode}`);
-    lignes.push(`Colonnes : aliment | grammes | kcal | protéines (g) | prix (€)`);
+    lignes.push("Colonnes : aliment | grammes | kcal/100g | prot/100g | €/kg | kcal | prot (g) | €");
     lignes.push("");
 
     let joursAvecDonnees = 0;
@@ -1172,7 +1608,13 @@ async function construireResume(periode) {
             let rProt = 0;
             let rPrix = 0;
             lignes.push(`-- ${r.nom}${r.photoId ? " (avec photo)" : ""} --`);
-            lignes.push(ligneTableau("Aliment", "g", "kcal", "prot", "€"));
+            if (r.note && r.note.trim() !== "") {
+                lignes.push("Note : " + r.note.trim().replace(/\n/g, " / "));
+            }
+            if (r.chrono && tempsChrono(r) > 0) {
+                lignes.push("Temps de cuisine : " + dureeLisible(tempsChrono(r)) + (r.chrono.debut ? " (en cours)" : ""));
+            }
+            lignes.push(ligneTableau("Aliment", "g", "kc/100", "pr/100", "€/kg", "kcal", "prot", "€"));
             for (const a of r.articles) {
                 const kcal = (a.grammes * a.kcal100) / 100;
                 const prot = (a.grammes * a.prot100) / 100;
@@ -1180,15 +1622,16 @@ async function construireResume(periode) {
                 rKcal += kcal;
                 rProt += prot;
                 rPrix += prix;
-                lignes.push(ligneTableau(a.nom, a.grammes, kcal.toFixed(1), prot.toFixed(1), prix.toFixed(2)));
+                lignes.push(ligneTableau(a.nom, a.grammes, a.kcal100, a.prot100, (a.prixKg || 0).toFixed(2),
+                    kcal.toFixed(1), prot.toFixed(1), prix.toFixed(2)));
             }
-            lignes.push(ligneTableau("Sous-total " + r.nom, "", rKcal.toFixed(1), rProt.toFixed(1), rPrix.toFixed(2)));
+            lignes.push(ligneTableau("Sous-total " + r.nom, "", "", "", "", rKcal.toFixed(1), rProt.toFixed(1), rPrix.toFixed(2)));
             lignes.push("");
             jourKcal += rKcal;
             jourProt += rProt;
             jourPrix += rPrix;
         }
-        lignes.push(ligneTableau("TOTAL DU JOUR", "", jourKcal.toFixed(1), jourProt.toFixed(1), jourPrix.toFixed(2)));
+        lignes.push(ligneTableau("TOTAL DU JOUR", "", "", "", "", jourKcal.toFixed(1), jourProt.toFixed(1), jourPrix.toFixed(2)));
         lignes.push("");
         sommeKcal += jourKcal;
         sommeProt += jourProt;
@@ -1278,6 +1721,7 @@ inputImport.addEventListener("change", async function () {
 
         alert(`Import terminé ✓ (${dates.length} jour(s))`);
         await chargerJour();
+        await construireCatalogue();
         afficherInfoStockage();
     } catch (e) {
         alert("Erreur pendant l'import : " + e.message);
@@ -1358,6 +1802,7 @@ async function demarrer() {
         bdd = await ouvrirBDD();
         await migrerAnciennesDonnees();
         await chargerJour();
+        await construireCatalogue();
         protegerStockage();
     } catch (e) {
         alert("Impossible d'ouvrir la base de données : " + e.message);

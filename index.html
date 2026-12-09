@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#2563eb">
     <title>Suivi Repas</title>
     <link rel="manifest" href="manifest.json">
@@ -27,44 +27,50 @@
         <div class="resume-case resume-prix"><span id="haut-prix">0.00</span><small>€</small></div>
     </div>
 
-    <div class="actions-principales">
-        <button id="btn-ouvrir-ajout" type="button">＋ Ajouter un article</button>
-        <button id="btn-ajouter-repas" type="button">Ajouter un repas</button>
-    </div>
 
     <!-- Fenêtre d'ajout / de modification d'un article (cachée au départ) -->
     <div id="fenetre-article" class="fenetre fenetre-article cache">
         <form id="formulaire-article">
-            <h2 id="titre-formulaire" class="titre-formulaire">Nouvel article</h2>
-            <button id="btn-scanner" type="button">▦ Scanner un code-barres</button>
+            <div class="ligne-titre-form">
+                <h2 id="titre-formulaire" class="titre-formulaire">Nouvel article</h2>
+                <select id="select-repas" aria-label="Repas"></select>
+            </div>
             <p id="message-produit" class="message-produit cache"></p>
 
-            <label for="select-repas">Repas</label>
-            <select id="select-repas"></select>
-
             <label for="aliment">Aliment</label>
-            <div class="champ-avec-effacer">
-                <input id="aliment" type="text" placeholder="Ex: Blanc de poulet">
-                <button id="btn-effacer-aliment" type="button" class="btn-effacer cache" aria-label="Effacer le nom">✕</button>
+            <div class="ligne-aliment">
+                <div class="champ-avec-effacer">
+                    <input id="aliment" type="text" placeholder="Ex: Blanc de poulet" autocomplete="off" enterkeyhint="next">
+                    <button id="btn-effacer-aliment" type="button" class="btn-effacer cache" aria-label="Effacer le nom">✕</button>
+                    <div id="suggestions" class="suggestions cache"></div>
+                </div>
+                <button id="btn-scanner" type="button" class="btn-scan-icone" aria-label="Scanner un code-barres">▦</button>
             </div>
 
-            <label for="grammes">Grammes (g)</label>
-            <input id="grammes" type="number" inputmode="decimal" step="any" min="0" placeholder="Ex: 150">
-
-            <label for="calories">Kcal / 100 g</label>
-            <input id="calories" type="number" inputmode="decimal" step="any" min="0" placeholder="200">
-
-            <label for="proteines">Protéines / 100 g</label>
-            <input id="proteines" type="number" inputmode="decimal" step="any" min="0" placeholder="10">
-
-            <label for="prix-kg">Prix / kg (€)</label>
-            <input id="prix-kg" type="number" inputmode="decimal" step="any" min="0" placeholder="Ex: 12.50">
+            <div class="grille-2">
+                <div>
+                    <label for="grammes">Grammes</label>
+                    <input id="grammes" type="number" inputmode="decimal" step="any" min="0" placeholder="150" enterkeyhint="next">
+                </div>
+                <div>
+                    <label for="calories">Kcal / 100 g</label>
+                    <input id="calories" type="number" inputmode="decimal" step="any" min="0" placeholder="200" enterkeyhint="next">
+                </div>
+                <div>
+                    <label for="proteines">Prot. / 100 g</label>
+                    <input id="proteines" type="number" inputmode="decimal" step="any" min="0" placeholder="10" enterkeyhint="next">
+                </div>
+                <div>
+                    <label for="prix-kg">Prix / kg (€)</label>
+                    <input id="prix-kg" type="number" inputmode="decimal" step="any" min="0" placeholder="12.50" enterkeyhint="done">
+                </div>
+            </div>
 
             <div class="boutons-article">
-                <button id="btn-supprimer-article" type="button" class="btn-rouge cache">✕ Supprimer</button>
+                <button id="btn-annuler-article" type="button" class="btn-annuler">Annuler</button>
+                <button id="btn-supprimer-article" type="button" class="btn-rouge cache" aria-label="Supprimer">🗑</button>
                 <button id="btn-valider-article" type="button" class="btn-vert">✓ Ajouter</button>
             </div>
-            <button id="btn-annuler-article" type="button" class="btn-annuler">Annuler</button>
         </form>
     </div>
 
@@ -92,13 +98,21 @@
         </tfoot>
     </table>
 
+    <div class="actions-principales">
+        <button id="btn-ouvrir-ajout" type="button">＋ Ajouter un article</button>
+        <div class="ligne-2-boutons">
+            <button id="btn-ajouter-repas" type="button">＋ Nouveau repas</button>
+            <button id="btn-ouvrir-import-repas" type="button">📋 Repas de Claude</button>
+        </div>
+    </div>
+
     <button id="btn-ouvrir-donnees" type="button" class="btn-ouvrir-donnees">💾 Sauvegarde et export</button>
 
     <!-- Fenêtre "Sauvegarde et export" (cachée au départ) -->
     <div id="fenetre-donnees" class="fenetre fenetre-bas ferme-au-clic-exterieur cache">
         <section class="bloc-sauvegarde feuille-bas">
             <h2>Sauvegarde complète</h2>
-            <p class="aide">Copie des repas et des photos, réimportable avec le bouton Importer.</p>
+            <p class="aide">Copie des repas, notes, temps et photos. Télécharger donne un <b>.json</b>, Partager un <b>.txt</b> (Chrome ne partage pas les .json) : Importer accepte les deux.</p>
             <p id="info-stockage" class="info-stockage">Calcul de l'espace utilisé…</p>
             <select id="select-periode-sauvegarde" class="select-periode">
                 <option value="tout">Tout l'historique (conseillé)</option>
@@ -115,7 +129,7 @@
             <input id="input-import" type="file" hidden>
 
             <h2 class="titre-resume">Résumé lisible (.txt)</h2>
-            <p class="aide">Aliments, grammes, kcal, protéines et prix. Pour toi ou pour Claude. Ne peut pas être réimporté.</p>
+            <p class="aide">Aliments, valeurs pour 100 g, totaux, notes et temps de cuisine. Pour toi ou pour Claude. Ne peut pas être réimporté.</p>
             <select id="select-periode" class="select-periode">
                 <option value="jour">Jour affiché</option>
                 <option value="3">3 derniers jours</option>
@@ -184,6 +198,59 @@
                 <button id="btn-fiche-supprimer" type="button" class="btn-danger">🗑 Supprimer</button>
             </div>
         </div>
+    </div>
+
+    <!-- Fiche d'un repas (clic sur le nom du repas) -->
+    <div id="fenetre-repas" class="fenetre ferme-au-clic-exterieur cache">
+        <div class="fenetre-contenu fiche-repas-contenu">
+            <button id="btn-fermer-fiche-repas" type="button" class="btn-fermer-fiche" aria-label="Fermer">✕</button>
+            <h2 id="fr-titre" class="fiche-nom"></h2>
+
+            <div class="fr-stats">
+                <div class="fr-stat kcal"><span id="fr-kcal"></span><small>kcal</small></div>
+                <div class="fr-stat prot"><span id="fr-prot"></span><small>g prot</small></div>
+                <div class="fr-stat prix"><span id="fr-prix"></span><small>€</small></div>
+                <div class="fr-stat nb"><span id="fr-nb"></span><small>articles</small></div>
+            </div>
+
+            <div class="fr-chrono">
+                <p class="fr-chrono-titre">⏱ Temps de cuisine</p>
+                <p id="fr-chrono-temps" class="fr-chrono-temps">00:00</p>
+                <p id="fr-chrono-etat" class="fr-chrono-etat"></p>
+                <div class="fr-chrono-boutons">
+                    <button id="btn-chrono-demarrer" type="button" class="btn-vert">▶ Démarrer</button>
+                    <button id="btn-chrono-pause" type="button" class="btn-orange">⏸ Pause</button>
+                    <button id="btn-chrono-terminer" type="button" class="btn-bleu">⏹ Terminer</button>
+                    <button id="btn-chrono-reset" type="button" class="btn-gris" aria-label="Remettre à zéro">↺</button>
+                </div>
+            </div>
+
+            <label for="fr-note" class="fr-label">📝 Notes</label>
+            <textarea id="fr-note" rows="3" placeholder="Goût, faim après le repas, idées d'amélioration…"></textarea>
+
+            <button id="btn-supprimer-repas" type="button" class="btn-danger">🗑 Supprimer ce repas</button>
+        </div>
+    </div>
+
+    <!-- Fenêtre : remplir un repas avec le texte du projet Claude -->
+    <div id="fenetre-import-repas" class="fenetre fenetre-bas cache">
+        <section class="bloc-sauvegarde feuille-bas">
+            <h2>📋 Repas proposé par Claude</h2>
+            <p class="aide">Colle le texte du projet Nutrition (lignes : aliment ; grammes ; kcal/100 g ; prot/100 g ; prix/kg).</p>
+            <label for="select-repas-import" class="fr-label">Mettre dans</label>
+            <select id="select-repas-import" class="select-periode"></select>
+            <textarea id="texte-import-repas" rows="8" placeholder="#SUIVI-REPAS Poulet riz brocoli&#10;Blanc de poulet ; 150 ; 110 ; 23 ; 12&#10;Riz basmati cuit ; 200 ; 130 ; 2,7 ; 3"></textarea>
+            <p id="message-import-repas" class="message-produit cache"></p>
+            <div class="boutons-sauvegarde">
+                <button id="btn-fichier-import-repas" type="button">📄 Choisir un fichier</button>
+                <button id="btn-coller-import-repas" type="button">📋 Coller</button>
+            </div>
+            <input id="input-fichier-import-repas" type="file" hidden>
+            <div class="boutons-article">
+                <button id="btn-annuler-import-repas" type="button" class="btn-annuler">Annuler</button>
+                <button id="btn-valider-import-repas" type="button" class="btn-vert">✓ Créer le repas</button>
+            </div>
+        </section>
     </div>
 
     <div id="popup-info" class="popup-cache"></div>
