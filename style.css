@@ -1991,3 +1991,462 @@ h1 .groupe-nav.droite {
     border: none;
     border-radius: 10px;
 }
+
+/* =====================================================================
+   Version 5 : Faire les courses, Stock, toast
+   ===================================================================== */
+.badge {
+    display: inline-block;
+    min-width: 22px;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background-color: var(--bleu);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+    text-align: center;
+    vertical-align: middle;
+}
+
+.badge-alerte {
+    background-color: #f97316;
+}
+
+/* Fenêtre pleine hauteur avec un bas fixe */
+.feuille-pleine {
+    height: 94vh;
+    padding-bottom: 12px !important;
+}
+
+.defilement {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0 -4px;
+    padding: 0 4px 8px;
+}
+
+/* À acheter */
+.bloc-a-acheter,
+.bloc-historique {
+    border-radius: 12px;
+    background: linear-gradient(135deg, #fff7ed, #fef3c7);
+    padding: 8px 10px;
+}
+
+.bloc-historique {
+    background: #f1f5f9;
+}
+
+.bloc-a-acheter summary,
+.bloc-historique summary {
+    font-weight: 800;
+    cursor: pointer;
+    padding: 4px 0;
+    color: #9a3412;
+}
+
+.bloc-historique summary {
+    color: #334155;
+}
+
+.liste-a-acheter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-top: 6px;
+}
+
+.a-acheter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 10px;
+    border: 1.5px solid #fdba74;
+    border-radius: 999px;
+    background-color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--texte);
+    cursor: pointer;
+    transition: transform 0.12s ease, background-color 0.2s ease;
+}
+
+.a-acheter small {
+    font-weight: 600;
+    color: #c2410c;
+    font-size: 11px;
+}
+
+.a-acheter .case {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid #fdba74;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: #ffffff;
+}
+
+.a-acheter.coche {
+    background-color: #dcfce7;
+    border-color: #86efac;
+}
+
+.a-acheter.coche .case {
+    background-color: var(--vert);
+    border-color: var(--vert);
+}
+
+.a-acheter.coche .nom-a-acheter {
+    text-decoration: line-through;
+    color: var(--gris);
+}
+
+.actions-courses {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#btn-courses-scanner {
+    padding: 15px;
+    font-size: 17px;
+    background: linear-gradient(120deg, var(--cyan), var(--bleu));
+    box-shadow: 0 8px 20px rgba(8, 145, 178, 0.3);
+}
+
+.suggestion-creer {
+    color: var(--violet);
+    font-weight: 700;
+    justify-content: flex-start;
+}
+
+/* Panier */
+.panier {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+@keyframes arrivee {
+    0% { transform: scale(0.92); opacity: 0; background-color: #dbeafe; }
+    60% { transform: scale(1.02); opacity: 1; }
+    100% { transform: scale(1); background-color: #ffffff; }
+}
+
+.carte-panier {
+    padding: 10px 12px;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 12px;
+    background-color: #ffffff;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+}
+
+.carte-panier.nouvelle {
+    animation: arrivee 0.45s ease-out;
+    border-color: #93c5fd;
+}
+
+.entete-carte {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.entete-carte strong {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.grille-panier {
+    display: grid;
+    grid-template-columns: 1.2fr 0.8fr 1fr;
+    gap: 6px;
+}
+
+.champ-panier {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.champ-panier.pleine-largeur {
+    grid-column: 1 / -1;
+}
+
+.champ-panier > span:first-child {
+    font-size: 11px;
+    font-weight: 700;
+    color: #475569;
+}
+
+.ligne-champ-panier {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.ligne-champ-panier input {
+    width: 100%;
+    min-width: 0;
+    padding: 7px 8px;
+    font-size: 16px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 8px;
+    background-color: #f8fafc;
+}
+
+.ligne-champ-panier input:focus {
+    outline: none;
+    border-color: var(--bleu);
+    background-color: #ffffff;
+}
+
+.resume-carte {
+    margin-top: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--violet);
+}
+
+.ligne-historique {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 2px;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 14px;
+}
+
+/* Bas de la page courses */
+.pied-courses {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1.5px solid #e2e8f0;
+}
+
+.total-panier {
+    display: flex;
+    flex-direction: column;
+    min-width: 90px;
+}
+
+.total-panier span {
+    font-size: 12px;
+    color: var(--gris);
+    font-weight: 600;
+}
+
+.total-panier strong {
+    font-size: 21px;
+    color: var(--vert);
+}
+
+#btn-valider-courses {
+    flex: 1;
+    padding: 15px;
+    font-size: 16px;
+    font-weight: 800;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: transform 0.12s ease, opacity 0.2s ease;
+}
+
+#btn-valider-courses:disabled {
+    opacity: 0.4;
+}
+
+/* Liste du stock */
+.ligne-stock .quantite-stock {
+    margin-left: auto;
+    flex-shrink: 0;
+    font-weight: 800;
+    font-size: 14px;
+    color: var(--vert);
+}
+
+.ligne-stock.niveau-presque .quantite-stock { color: #ea580c; }
+.ligne-stock.niveau-fini .quantite-stock { color: #dc2626; }
+.ligne-stock.niveau-fini { background-color: #fef2f2; }
+
+.lettre-liste.alerte {
+    color: #c2410c;
+}
+
+.jauge {
+    display: block;
+    height: 10px;
+    border-radius: 999px;
+    background-color: #e2e8f0;
+    overflow: hidden;
+}
+
+.jauge.petite {
+    width: 120px;
+    height: 6px;
+    margin-top: 4px;
+}
+
+.jauge-remplie {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #22c55e, #16a34a);
+    transition: width 0.35s ease, background 0.3s ease;
+}
+
+.niveau-presque .jauge-remplie,
+.jauge-remplie.presque {
+    background: linear-gradient(90deg, #fb923c, #ea580c);
+}
+
+.niveau-fini .jauge-remplie,
+.jauge-remplie.fini {
+    background: #ef4444;
+}
+
+.vide-centre {
+    text-align: center;
+    padding: 24px 8px;
+}
+
+/* Fiche stock */
+.choix-mode {
+    display: flex;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 12px;
+    background-color: #f1f5f9;
+}
+
+.fenetre-contenu .choix-mode .mode {
+    flex: 1;
+    padding: 9px 6px;
+    font-size: 14px;
+    background: none;
+    color: var(--gris);
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.fenetre-contenu .choix-mode .mode.actif {
+    background-color: #ffffff;
+    color: var(--texte);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+#fs-zone-grammes {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.ligne-quantite {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px;
+}
+
+.ligne-quantite input {
+    width: 150px;
+    padding: 6px 10px;
+    font-size: 34px;
+    font-weight: 800;
+    text-align: center;
+    border: 2px solid #cbd5e1;
+    border-radius: 12px;
+    color: var(--texte);
+}
+
+.ligne-quantite .unite {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.boutons-quantite {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+}
+
+.fenetre-contenu .boutons-quantite button {
+    padding: 11px 4px;
+    font-size: 15px;
+    background-color: #eef2ff;
+    color: #3730a3;
+}
+
+#fs-seuil {
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 16px;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 9px;
+}
+
+.choix-etat {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.fenetre-contenu .choix-etat .etat {
+    padding: 13px;
+    font-size: 16px;
+    background-color: #f8fafc;
+    color: var(--texte);
+    border: 2px solid #e2e8f0;
+    transition: transform 0.12s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.fenetre-contenu .choix-etat .etat.plein.actif { background-color: #dcfce7; border-color: #22c55e; }
+.fenetre-contenu .choix-etat .etat.presque.actif { background-color: #ffedd5; border-color: #f97316; }
+.fenetre-contenu .choix-etat .etat.fini.actif { background-color: #fee2e2; border-color: #ef4444; }
+
+.fenetre-contenu .btn-orange {
+    background-color: #f97316;
+}
+
+/* Toast */
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 3000;
+    max-width: 90%;
+    padding: 12px 18px;
+    border-radius: 999px;
+    background-color: #0f172a;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 14px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.35);
+    transform: translate(-50%, 30px);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+.toast.visible {
+    transform: translate(-50%, 0);
+    opacity: 1;
+}
+
+.toast {
+    bottom: 110px;
+}

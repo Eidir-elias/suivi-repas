@@ -72,7 +72,8 @@ let bdd = null;
 function ouvrirBDD() {
     return new Promise(function (resoudre, rejeter) {
         // Version 2 : on ajoute les tables "produits" et "plats"
-        const demande = indexedDB.open("suivi-repas", 2);
+        // Version 3 : on ajoute la table "divers" (panier, historique des courses, réglages)
+        const demande = indexedDB.open("suivi-repas", 3);
         demande.onupgradeneeded = function () {
             const base = demande.result;
             if (!base.objectStoreNames.contains("jours")) {
@@ -86,6 +87,9 @@ function ouvrirBDD() {
             }
             if (!base.objectStoreNames.contains("plats")) {
                 base.createObjectStore("plats", { keyPath: "id", autoIncrement: true });
+            }
+            if (!base.objectStoreNames.contains("divers")) {
+                base.createObjectStore("divers", { keyPath: "cle" });
             }
         };
         demande.onsuccess = () => resoudre(demande.result);
@@ -117,6 +121,8 @@ const supprimerProduitBDD = (id) => operation("produits", "readwrite", (t) => t.
 const lireTousPlatsBDD = () => operation("plats", "readonly", (t) => t.getAll());
 const ecrirePlatBDD = (plat) => operation("plats", "readwrite", (t) => t.put(plat));
 const supprimerPlatBDD = (id) => operation("plats", "readwrite", (t) => t.delete(id));
+const lireDiversBDD = (cle) => operation("divers", "readonly", (t) => t.get(cle));
+const ecrireDiversBDD = (cle, valeur) => operation("divers", "readwrite", (t) => t.put({ cle: cle, valeur: valeur }));
 
 // Un repas peut avoir plusieurs photos : "photoIds". Les anciens repas avaient un seul "photoId".
 function photosDe(r) {
@@ -710,6 +716,7 @@ btnValiderArticle.addEventListener("click", async function () {
 
     if (articleEnModification === null) {
         repas[repasChoisi].articles.push(article);
+        await deduireDuStock(article);
         await sauvegarder();
         afficher();
         viderFormulaire();
@@ -844,10 +851,14 @@ btnFicheConfirmer.addEventListener("click", async function () {
         return;
     }
 
+    await rendreAuStock(ancien);
     const article = { ...ancien, nom, grammes, kcal100, prot100, prixKg };
+    delete article.deduit;
+    delete article.deduitDe;
     repas[m].articles[i] = article;
-    await sauvegarder();
     await enregistrerProduit(article, formaterDate(dateCourante));
+    await deduireDuStock(article, ancien.deduit !== undefined);
+    await sauvegarder();
     afficher();
     fermerFenetre(fenetreFiche);
 });
@@ -857,6 +868,7 @@ document.getElementById("btn-fiche-supprimer").addEventListener("click", async f
     if (!confirm(`Supprimer « ${repas[m].articles[i].nom} » ?`)) {
         return;
     }
+    await rendreAuStock(repas[m].articles[i]);
     repas[m].articles.splice(i, 1);
     await sauvegarder();
     afficher();
@@ -869,6 +881,9 @@ async function supprimerRepas(m) {
         return false;
     }
     popupInfo.classList.add("popup-cache");
+    for (const a of repas[m].articles) {
+        await rendreAuStock(a);
+    }
     const photosASupprimer = photosDe(repas[m]).slice();
     repas.splice(m, 1);
     if (repasRecette === m) {
@@ -1099,7 +1114,7 @@ function remplirSuggestions(boite, liste, choisir) {
         const nom = document.createElement("strong");
         nom.textContent = p.nom;
         const details = document.createElement("small");
-        details.textContent = `${p.kcal100} kcal · ${p.prot100} g prot`;
+        details.textContent = `${p.kcal100 ?? "?"} kcal · ${p.prot100 ?? "?"} g prot`;
         bouton.append(nom, details);
         // pointerdown : avant que le champ perde le focus
         bouton.addEventListener("pointerdown", function (e) {
@@ -1124,8 +1139,8 @@ function choisirSuggestion(v) {
     effacerErreurs();
     codeArticle = v.code || null;
     inputAliment.value = v.nom;
-    inputCalories.value = v.kcal100;
-    inputProteines.value = v.prot100;
+    inputCalories.value = v.kcal100 ?? "";
+    inputProteines.value = v.prot100 ?? "";
     inputPrixKg.value = v.prixKg ? v.prixKg : "";
     mettreAJourBoutonEffacer();
     cacherSuggestions();
@@ -1137,7 +1152,11 @@ inputAliment.addEventListener("input", function () {
     afficherSuggestions();
 });
 inputAliment.addEventListener("focus", afficherSuggestions);
-inputAliment.addEventListener("blur", () => setTimeout(cacherSuggestions, 150));
+inputAliment.addEventListener("blur", () => setTimeout(function () {
+    if (document.activeElement !== inputAliment) {
+        cacherSuggestions();
+    }
+}, 150));
 actionsFermeture.set(fenetreArticle, function () {
     articleEnModification = null;
     cacherSuggestions();
@@ -1296,6 +1315,7 @@ document.getElementById("btn-valider-import-repas").addEventListener("click", as
         for (const a of bloc.articles) {
             repas[m].articles.push(a);
             await enregistrerProduit(a, date);
+            await deduireDuStock(a);
             nbArticles++;
         }
         if (bloc.titre) {
@@ -1453,7 +1473,7 @@ function afficherListeProduits() {
         const nom = document.createElement("strong");
         nom.textContent = p.nom;
         const details = document.createElement("small");
-        details.textContent = `${p.kcal100} kcal · ${p.prot100} g prot · ${(p.prixKg || 0).toFixed(2)} €/kg`
+        details.textContent = `${p.kcal100 ?? "?"} kcal · ${p.prot100 ?? "?"} g prot · ${(p.prixKg || 0).toFixed(2)} €/kg`
             + (p.code ? " · ▦" : "");
         texte.append(nom, details);
 
@@ -1677,6 +1697,13 @@ document.getElementById("btn-fusion-valider").addEventListener("click", async fu
         cible.photoId = source.photoId;
         source.photoId = null;
     }
+    if (source.stock && source.stock.mode === "grammes") {
+        if (!cible.stock) {
+            cible.stock = { ...source.stock };
+        } else if (cible.stock.mode === "grammes") {
+            cible.stock.quantite += source.stock.quantite;
+        }
+    }
     if (source.photoId) {
         await supprimerPhotoBDD(source.photoId);
     }
@@ -1717,8 +1744,8 @@ function totaux(liste) {
     let prot = 0;
     let prix = 0;
     for (const a of liste) {
-        kcal += (a.grammes * a.kcal100) / 100;
-        prot += (a.grammes * a.prot100) / 100;
+        kcal += (a.grammes * (a.kcal100 || 0)) / 100;
+        prot += (a.grammes * (a.prot100 || 0)) / 100;
         prix += (a.grammes * (a.prixKg || 0)) / 1000;
     }
     return `${kcal.toFixed(0)} kcal · ${prot.toFixed(1)} g prot · ${prix.toFixed(2)} €`;
@@ -1860,7 +1887,16 @@ champRecherchePlat.addEventListener("input", function () {
         boiteSuggestionsPlat.classList.remove("cache");
     }
 });
-champRecherchePlat.addEventListener("blur", () => setTimeout(() => cacherBoite(boiteSuggestionsPlat), 150));
+champRecherchePlat.addEventListener("blur", () => cacherPlusTard(champRecherchePlat, boiteSuggestionsPlat));
+
+// Cache les suggestions un peu après avoir quitté la case (sauf si on y est revenu)
+function cacherPlusTard(champ, boite) {
+    setTimeout(function () {
+        if (document.activeElement !== champ) {
+            cacherBoite(boite);
+        }
+    }, 150);
+}
 
 function cacherBoite(boite) {
     boite.classList.add("cache");
@@ -2013,7 +2049,9 @@ document.getElementById("btn-pr-valider").addEventListener("click", async functi
         }
     }
     for (const a of aAjouter) {
-        repas[m].articles.push({ ...a });
+        const article = { ...a };
+        repas[m].articles.push(article);
+        await deduireDuStock(article);
     }
     if (ajoutEnCours.recette && !repas[m].recette) {
         repas[m].recette = ajoutEnCours.recette;
@@ -2109,13 +2147,20 @@ document.getElementById("btn-fr-plat").addEventListener("click", () => enregistr
 // =====================================================================
 const fenetreMenu = document.getElementById("fenetre-menu");
 
-document.getElementById("btn-menu").addEventListener("click", () => ouvrirFenetre(fenetreMenu));
+document.getElementById("btn-menu").addEventListener("click", function () {
+    majBadges();
+    ouvrirFenetre(fenetreMenu);
+});
 
 for (const bouton of fenetreMenu.querySelectorAll("[data-action]")) {
     bouton.addEventListener("click", function () {
         const action = bouton.dataset.action;
         fermerFenetre(fenetreMenu);
-        if (action === "aujourdhui") {
+        if (action === "courses") {
+            ouvrirCourses();
+        } else if (action === "stock") {
+            ouvrirStock();
+        } else if (action === "aujourdhui") {
             dateCourante = new Date();
             chargerJour();
         } else if (action === "plats") {
@@ -2130,6 +2175,771 @@ for (const bouton of fenetreMenu.querySelectorAll("[data-action]")) {
         }
     });
 }
+
+// =====================================================================
+// 6 undecies. Petit message en bas de l'écran (toast)
+// =====================================================================
+const toast = document.getElementById("toast");
+let minuteurToast = null;
+
+function afficherToast(texte) {
+    toast.textContent = texte;
+    toast.classList.remove("cache", "visible");
+    void toast.offsetWidth;
+    toast.classList.add("visible");
+    clearTimeout(minuteurToast);
+    minuteurToast = setTimeout(() => toast.classList.remove("visible"), 2600);
+}
+
+// =====================================================================
+// 6 duodecies. STOCK
+// Le stock est rangé dans chaque produit : produit.stock =
+//   { mode: "grammes", quantite, derniereQuantite, seuil }  ou
+//   { mode: "etat", etat: "plein" | "presque" | "fini" }
+// =====================================================================
+let panier = [];             // courses en cours (gardées même si l'appli se ferme)
+let historiqueCourses = [];  // courses validées
+let reglages = {};           // { stockDepuis: "2026-12-14" }
+
+async function chargerDivers() {
+    const p = await lireDiversBDD("panier");
+    const h = await lireDiversBDD("historique-courses");
+    const r = await lireDiversBDD("reglages");
+    panier = p ? p.valeur : [];
+    historiqueCourses = h ? h.valeur : [];
+    reglages = r ? r.valeur : {};
+    majBadges();
+}
+
+function seuilDe(p) {
+    const st = p.stock;
+    if (st.seuil !== null && st.seuil !== undefined && st.seuil !== "") {
+        return st.seuil;
+    }
+    return Math.round((st.derniereQuantite || 0) * 0.2);
+}
+
+// "ok", "presque" ou "fini"
+function niveauStock(p) {
+    const st = p.stock;
+    if (!st) {
+        return null;
+    }
+    if (st.mode === "etat") {
+        return st.etat === "plein" ? "ok" : st.etat;
+    }
+    if (st.quantite <= 0) {
+        return "fini";
+    }
+    return st.quantite <= seuilDe(p) ? "presque" : "ok";
+}
+
+const produitsSuivis = () => produits.filter((p) => p.stock);
+const produitsARacheter = () => produitsSuivis().filter((p) => niveauStock(p) !== "ok");
+
+function texteQuantite(p) {
+    const st = p.stock;
+    if (st.mode === "etat") {
+        return { plein: "Plein", presque: "Presque fini", fini: "Fini" }[st.etat];
+    }
+    return st.quantite >= 1000 ? (st.quantite / 1000).toFixed(2).replace(/\.?0+$/, "") + " kg" : Math.round(st.quantite) + " g";
+}
+
+// Un article est mangé : on enlève ses grammes du stock (seulement à partir du jour où le stock existe)
+async function deduireDuStock(article, forcer = false) {
+    if (!reglages.stockDepuis || (!forcer && formaterDate(dateCourante) < reglages.stockDepuis)) {
+        return;
+    }
+    const p = trouverProduit(article.code, article.nom);
+    if (!p || !p.stock || p.stock.mode !== "grammes") {
+        return; // pas suivi (repas dehors, huile…)
+    }
+    const enleve = Math.min(article.grammes, Math.max(0, p.stock.quantite));
+    p.stock.quantite = Math.max(0, p.stock.quantite - article.grammes);
+    if (article.grammes > enleve) {
+        p.stock.aVerifier = true; // on a mangé plus que ce que le stock indiquait
+    }
+    article.deduit = enleve;
+    article.deduitDe = p.id;
+    await sauverProduit(p);
+    majBadges();
+}
+
+// Article supprimé ou modifié : on remet dans le stock ce qui avait été enlevé
+async function rendreAuStock(article) {
+    if (!article.deduit) {
+        return;
+    }
+    const p = produitParId(article.deduitDe) || trouverProduit(article.code, article.nom);
+    if (p && p.stock && p.stock.mode === "grammes") {
+        p.stock.quantite += article.deduit;
+        await sauverProduit(p);
+    }
+    delete article.deduit;
+    delete article.deduitDe;
+    majBadges();
+}
+
+async function activerStock() {
+    if (!reglages.stockDepuis) {
+        reglages.stockDepuis = formaterDate(new Date());
+        await ecrireDiversBDD("reglages", reglages);
+    }
+}
+
+function majBadges() {
+    const nbPanier = panier.length;
+    const badgePanier = document.getElementById("badge-panier");
+    badgePanier.textContent = nbPanier;
+    badgePanier.classList.toggle("cache", nbPanier === 0);
+    const nbBas = produitsARacheter().length;
+    const badgeStock = document.getElementById("badge-stock");
+    badgeStock.textContent = nbBas;
+    badgeStock.classList.toggle("cache", nbBas === 0);
+}
+
+// ---- Page Stock
+const fenetreStock = document.getElementById("fenetre-stock");
+const rechercheStock = document.getElementById("stock-recherche");
+const boiteSuggestionsStock = document.getElementById("stock-suggestions");
+
+function ouvrirStock() {
+    rechercheStock.value = "";
+    afficherStock();
+    ouvrirFenetre(fenetreStock);
+}
+
+function ligneStock(conteneur, p) {
+    const niveau = niveauStock(p);
+    const ligne = document.createElement("button");
+    ligne.type = "button";
+    ligne.className = "ligne-produit ligne-stock niveau-" + niveau;
+
+    const vignette = document.createElement("span");
+    vignette.className = "vignette";
+    if (p.photoId) {
+        const img = document.createElement("img");
+        img.alt = "";
+        chargerImage(img, p.photoId);
+        vignette.appendChild(img);
+    } else {
+        vignette.textContent = p.stock.mode === "etat" ? "🫙" : "📦";
+    }
+
+    const texte = document.createElement("span");
+    texte.className = "texte-produit";
+    const nom = document.createElement("strong");
+    nom.textContent = p.nom + (p.stock.aVerifier ? " ⚠️" : "");
+    texte.appendChild(nom);
+    if (p.stock.mode === "grammes") {
+        const jauge = document.createElement("span");
+        jauge.className = "jauge petite";
+        const rempli = document.createElement("span");
+        rempli.className = "jauge-remplie";
+        const max = Math.max(p.stock.derniereQuantite || 0, p.stock.quantite, 1);
+        rempli.style.width = Math.min(100, (p.stock.quantite / max) * 100) + "%";
+        jauge.appendChild(rempli);
+        texte.appendChild(jauge);
+    }
+
+    const quantite = document.createElement("span");
+    quantite.className = "quantite-stock";
+    quantite.textContent = texteQuantite(p);
+
+    ligne.append(vignette, texte, quantite);
+    ligne.addEventListener("click", () => ouvrirFicheStock(p.id));
+    conteneur.appendChild(ligne);
+}
+
+function afficherStock() {
+    const liste = document.getElementById("liste-stock");
+    liste.innerHTML = "";
+    const recherche = simplifier(rechercheStock.value);
+    const suivis = produitsSuivis()
+        .filter((p) => recherche === "" || simplifier(p.nom).includes(recherche))
+        .sort((a, b) => simplifier(a.nom).localeCompare(simplifier(b.nom), "fr"));
+
+    if (suivis.length === 0) {
+        const vide = document.createElement("p");
+        vide.className = "aide vide-centre";
+        vide.textContent = produitsSuivis().length === 0
+            ? "Ton stock est vide. Valide des courses 🛒, ou tape le nom d'un produit ci-dessus pour noter ce que tu as déjà chez toi."
+            : "Aucun produit trouvé.";
+        liste.appendChild(vide);
+        return;
+    }
+
+    const aRacheter = suivis.filter((p) => niveauStock(p) !== "ok");
+    const enStock = suivis.filter((p) => niveauStock(p) === "ok");
+    if (aRacheter.length > 0) {
+        const titre = document.createElement("p");
+        titre.className = "lettre-liste alerte";
+        titre.textContent = `⚠️ À racheter (${aRacheter.length})`;
+        liste.appendChild(titre);
+        aRacheter.forEach((p) => ligneStock(liste, p));
+    }
+    if (enStock.length > 0) {
+        const titre = document.createElement("p");
+        titre.className = "lettre-liste";
+        titre.textContent = `✓ En stock (${enStock.length})`;
+        liste.appendChild(titre);
+        enStock.forEach((p) => ligneStock(liste, p));
+    }
+}
+
+rechercheStock.addEventListener("input", function () {
+    afficherStock();
+    // Suggestions : produits PAS encore suivis, pour les ajouter au stock
+    const nonSuivis = chercherProduits(rechercheStock.value, false).filter((p) => !p.stock);
+    remplirSuggestions(boiteSuggestionsStock, nonSuivis, function (p) {
+        rechercheStock.value = "";
+        cacherBoite(boiteSuggestionsStock);
+        p.stock = { mode: "grammes", quantite: 0, derniereQuantite: 0, seuil: null };
+        ouvrirFicheStock(p.id, true);
+    });
+});
+rechercheStock.addEventListener("blur", () => cacherPlusTard(rechercheStock, boiteSuggestionsStock));
+document.getElementById("btn-fermer-stock").addEventListener("click", () => fermerFenetre(fenetreStock));
+
+// ---- Fiche stock d'un produit
+const fenetreFicheStock = document.getElementById("fenetre-fiche-stock");
+const champQuantite = document.getElementById("fs-quantite");
+const champSeuil = document.getElementById("fs-seuil");
+const btnFsConfirmer = document.getElementById("btn-fs-confirmer");
+let ficheStock = null; // { produit, brouillon, nouveau }
+
+function ouvrirFicheStock(id, nouveau = false) {
+    const p = produitParId(id);
+    ficheStock = { produit: p, brouillon: { ...p.stock }, nouveau: nouveau };
+    document.getElementById("fs-nom").textContent = p.nom;
+    champQuantite.value = p.stock.mode === "grammes" ? Math.round(p.stock.quantite) : "";
+    champSeuil.value = p.stock.seuil !== null && p.stock.seuil !== undefined ? p.stock.seuil : "";
+    majFicheStock();
+    ouvrirFenetre(fenetreFicheStock);
+    if (nouveau) {
+        champQuantite.focus();
+    }
+}
+
+function majFicheStock() {
+    const b = ficheStock.brouillon;
+    const p = ficheStock.produit;
+    document.getElementById("fs-mode-grammes").classList.toggle("actif", b.mode === "grammes");
+    document.getElementById("fs-mode-etat").classList.toggle("actif", b.mode === "etat");
+    document.getElementById("fs-zone-grammes").classList.toggle("cache", b.mode !== "grammes");
+    document.getElementById("fs-zone-etat").classList.toggle("cache", b.mode !== "etat");
+    for (const bouton of document.querySelectorAll("#fs-zone-etat [data-etat]")) {
+        bouton.classList.toggle("actif", b.etat === bouton.dataset.etat);
+    }
+    if (b.mode === "grammes") {
+        const max = Math.max(b.derniereQuantite || 0, b.quantite || 0, 1);
+        const pourcent = Math.min(100, ((b.quantite || 0) / max) * 100);
+        const jauge = document.getElementById("fs-jauge");
+        jauge.style.width = pourcent + "%";
+        const seuil = champSeuil.value !== "" ? parseFloat(champSeuil.value) : Math.round((b.derniereQuantite || 0) * 0.2);
+        jauge.className = "jauge-remplie" + ((b.quantite || 0) <= 0 ? " fini" : (b.quantite || 0) <= seuil ? " presque" : "");
+        champSeuil.placeholder = `auto : ${Math.round((b.derniereQuantite || 0) * 0.2)} g`;
+        document.getElementById("fs-info").textContent = (b.derniereQuantite ? `Dernier achat : ${b.derniereQuantite} g. ` : "")
+            + (p.stock.aVerifier ? "⚠️ Tu as mangé plus que ce qui restait : vérifie la quantité." : "");
+    }
+    const avant = p.stock;
+    const change = ficheStock.nouveau
+        || b.mode !== avant.mode
+        || (b.mode === "grammes" && (Math.round(b.quantite) !== Math.round(avant.quantite)
+            || String(b.seuil ?? "") !== String(avant.seuil ?? "")))
+        || (b.mode === "etat" && b.etat !== avant.etat);
+    btnFsConfirmer.disabled = !change;
+}
+
+document.getElementById("fs-mode-grammes").addEventListener("click", function () {
+    const b = ficheStock.brouillon;
+    b.mode = "grammes";
+    if (typeof b.quantite !== "number") {
+        b.quantite = 0;
+        champQuantite.value = 0;
+    }
+    majFicheStock();
+});
+document.getElementById("fs-mode-etat").addEventListener("click", function () {
+    const b = ficheStock.brouillon;
+    b.mode = "etat";
+    if (!b.etat) {
+        b.etat = "plein";
+    }
+    majFicheStock();
+});
+for (const bouton of document.querySelectorAll("#fs-zone-etat [data-etat]")) {
+    bouton.addEventListener("click", function () {
+        ficheStock.brouillon.etat = bouton.dataset.etat;
+        majFicheStock();
+    });
+}
+for (const bouton of document.querySelectorAll(".boutons-quantite [data-delta]")) {
+    bouton.addEventListener("click", function () {
+        const b = ficheStock.brouillon;
+        b.quantite = Math.max(0, (parseFloat(champQuantite.value) || 0) + parseFloat(bouton.dataset.delta));
+        champQuantite.value = Math.round(b.quantite);
+        majFicheStock();
+    });
+}
+champQuantite.addEventListener("input", function () {
+    ficheStock.brouillon.quantite = Math.max(0, parseFloat(champQuantite.value) || 0);
+    majFicheStock();
+});
+champSeuil.addEventListener("input", function () {
+    ficheStock.brouillon.seuil = champSeuil.value === "" ? null : Math.max(0, parseFloat(champSeuil.value) || 0);
+    majFicheStock();
+});
+
+document.getElementById("btn-fs-jete").addEventListener("click", function () {
+    const b = ficheStock.brouillon;
+    if (b.mode === "grammes") {
+        b.quantite = 0;
+        champQuantite.value = 0;
+    } else {
+        b.etat = "fini";
+    }
+    majFicheStock();
+});
+
+btnFsConfirmer.addEventListener("click", async function () {
+    const p = ficheStock.produit;
+    const b = ficheStock.brouillon;
+    p.stock = b.mode === "grammes"
+        ? {
+            mode: "grammes",
+            quantite: Math.max(0, b.quantite || 0),
+            // une correction à la main sert aussi de référence pour la jauge
+            derniereQuantite: Math.max(b.derniereQuantite || 0, ficheStock.nouveau ? b.quantite || 0 : 0),
+            seuil: b.seuil ?? null
+        }
+        : { mode: "etat", etat: b.etat || "plein" };
+    ficheStock.nouveau = false;
+    await activerStock();
+    await sauverProduit(p);
+    majBadges();
+    afficherStock();
+    fermerFenetre(fenetreFicheStock);
+    afficherToast(`✓ ${p.nom} : ${texteQuantite(p)}`);
+});
+
+document.getElementById("btn-fs-retirer").addEventListener("click", async function () {
+    const p = ficheStock.produit;
+    if (!confirm(`Ne plus suivre « ${p.nom} » dans le stock ?`)) {
+        return;
+    }
+    delete p.stock;
+    ficheStock.nouveau = false;
+    await sauverProduit(p);
+    majBadges();
+    afficherStock();
+    fermerFenetre(fenetreFicheStock);
+});
+
+document.getElementById("btn-fermer-fiche-stock").addEventListener("click", () => fermerFenetre(fenetreFicheStock));
+
+// Fermer une fiche "nouveau produit au stock" sans confirmer = on annule
+actionsFermeture.set(fenetreFicheStock, function () {
+    if (ficheStock && ficheStock.nouveau) {
+        delete ficheStock.produit.stock;
+    }
+    ficheStock = null;
+});
+
+// ---- Export du stock pour le projet Claude
+function construireTexteStock() {
+    const nomUtilisateur = document.querySelector(".nom-utilisateur").textContent.trim();
+    const lignes = [];
+    lignes.push(`STOCK — ${nomUtilisateur} — ${formaterDate(new Date())}`);
+    lignes.push("Exporté depuis l'appli Suivi Repas (source unique du stock).");
+    lignes.push("Colonnes : produit | quantité | état | kcal/100g | prot/100g | €/kg");
+    lignes.push("");
+    const tries = produitsSuivis().sort((a, b) => simplifier(a.nom).localeCompare(simplifier(b.nom), "fr"));
+    const libelle = { ok: "ok", presque: "PRESQUE FINI", fini: "FINI" };
+    const ligne = (p) => [
+        colonne(p.nom, 28), colonne(texteQuantite(p), 13, true), colonne(libelle[niveauStock(p)] + (p.stock.aVerifier ? " ⚠" : ""), 13),
+        colonne(p.kcal100 ?? "?", 6, true), colonne(p.prot100 ?? "?", 6, true), colonne((p.prixKg || 0).toFixed(2), 6, true)
+    ].join(" | ");
+    const aRacheter = tries.filter((p) => niveauStock(p) !== "ok");
+    lignes.push(`=== À RACHETER (${aRacheter.length}) ===`);
+    aRacheter.forEach((p) => lignes.push(ligne(p)));
+    lignes.push("");
+    const enStock = tries.filter((p) => niveauStock(p) === "ok");
+    lignes.push(`=== EN STOCK (${enStock.length}) ===`);
+    enStock.forEach((p) => lignes.push(ligne(p)));
+    if (historiqueCourses.length > 0) {
+        const derniere = historiqueCourses[historiqueCourses.length - 1];
+        lignes.push("");
+        lignes.push(`Dernières courses : ${derniere.date} — ${derniere.nbArticles} article(s) — ${derniere.total.toFixed(2)} €`);
+    }
+    lignes.push("");
+    lignes.push("(? = valeur inconnue · ⚠ = j'ai mangé plus que la quantité notée : à vérifier)");
+    return lignes.join("\n");
+}
+
+async function exporterStock(partager) {
+    const blob = new Blob([construireTexteStock()], { type: "text/plain" });
+    await livrerFichier(blob, `suivi-repas-stock-${formaterDate(new Date())}.txt`, partager);
+}
+document.getElementById("btn-stock-telecharger").addEventListener("click", () => exporterStock(false));
+document.getElementById("btn-stock-partager").addEventListener("click", () => exporterStock(true));
+
+// =====================================================================
+// 6 terdecies. FAIRE LES COURSES
+// =====================================================================
+const fenetreCourses = document.getElementById("fenetre-courses");
+const rechercheCourses = document.getElementById("courses-recherche");
+const boiteSuggestionsCourses = document.getElementById("courses-suggestions");
+const messageCourses = document.getElementById("message-courses");
+let minuteurPanier = null;
+
+function enGrammes(valeur, unite) {
+    unite = (unite || "g").toLowerCase();
+    if (unite === "kg" || unite === "l") {
+        return valeur * 1000;
+    }
+    if (unite === "cl") {
+        return valeur * 10;
+    }
+    return valeur; // g ou ml (1 ml ≈ 1 g)
+}
+
+// Poids d'un emballage d'après Open Food Facts ("500 g", "6 x 125 g", "1,5 L"…)
+function poidsEmballage(produit) {
+    const unite = (produit.product_quantity_unit || "g").toLowerCase();
+    const nombre = parseFloat(produit.product_quantity);
+    if (!isNaN(nombre) && nombre > 0 && ["g", "kg", "ml", "cl", "l"].includes(unite)) {
+        return Math.round(enGrammes(nombre, unite));
+    }
+    const texte = String(produit.quantity || "").toLowerCase().replace(/,/g, ".");
+    let m = texte.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*(kg|g|cl|ml|l)\b/);
+    if (m) {
+        return Math.round(parseFloat(m[1]) * enGrammes(parseFloat(m[2]), m[3]));
+    }
+    m = texte.match(/(\d+(?:\.\d+)?)\s*(kg|g|cl|ml|l)\b/);
+    if (m) {
+        return Math.round(enGrammes(parseFloat(m[1]), m[2]));
+    }
+    return null;
+}
+
+function sauverPanier() {
+    clearTimeout(minuteurPanier);
+    minuteurPanier = setTimeout(() => ecrireDiversBDD("panier", panier), 300);
+    majBadges();
+}
+
+function messageCourse(texte, type) {
+    messageCourses.textContent = texte;
+    messageCourses.className = "message-produit " + type;
+}
+
+function ouvrirCourses() {
+    messageCourses.classList.add("cache");
+    rechercheCourses.value = "";
+    afficherCourses();
+    ouvrirFenetre(fenetreCourses);
+}
+
+function ajouterAuPanier(infos) {
+    // Même produit déjà dans le panier : +1 paquet
+    const deja = panier.find((x) => (infos.code && x.code === infos.code) || simplifier(x.nom) === simplifier(infos.nom));
+    if (deja) {
+        deja.nb += 1;
+        deja.prix = deja.prixUnitaire ? Math.round(deja.prixUnitaire * deja.nb * 100) / 100 : deja.prix;
+        sauverPanier();
+        afficherCourses(deja);
+        afficherToast(`+1 ${deja.nom} (×${deja.nb})`);
+        return;
+    }
+    const p = trouverProduit(infos.code, infos.nom);
+    const article = {
+        id: Date.now() + "-" + Math.random().toString(36).slice(2, 7),
+        code: infos.code || (p && p.code) || null,
+        nom: p ? p.nom : infos.nom,
+        connu: Boolean(p),
+        kcal100: p ? p.kcal100 : infos.kcal100 ?? null,
+        prot100: p ? p.prot100 : infos.prot100 ?? null,
+        poidsPaquet: (p && p.poidsPaquet) || infos.poids || null,
+        nb: 1,
+        prix: null,
+        prixUnitaire: null
+    };
+    panier.push(article);
+    sauverPanier();
+    afficherCourses(article);
+    afficherToast("🛒 " + article.nom + " ajouté");
+}
+
+async function scanCourses(code) {
+    messageCourse("Recherche du produit " + code + "…", "info-produit");
+    const r = await infosCodeBarres(code);
+    if (!r.code) {
+        messageCourse(r.erreur, "erreur-produit");
+        return;
+    }
+    if (navigator.vibrate) {
+        navigator.vibrate(60);
+    }
+    if (r.erreur) {
+        messageCourse(r.erreur.replace("Remplis à la main.", "Écris son nom dans le panier."), "erreur-produit");
+        ajouterAuPanier({ code: r.code, nom: "Produit " + r.code });
+        return;
+    }
+    messageCourses.classList.add("cache");
+    ajouterAuPanier(r);
+}
+
+document.getElementById("btn-courses-scanner").addEventListener("click", () => ouvrirScanner(scanCourses));
+
+rechercheCourses.addEventListener("input", function () {
+    const texte = rechercheCourses.value.trim();
+    const trouves = chercherProduits(texte, false);
+    remplirSuggestions(boiteSuggestionsCourses, trouves, function (p) {
+        rechercheCourses.value = "";
+        cacherBoite(boiteSuggestionsCourses);
+        ajouterAuPanier({ code: p.code, nom: p.nom });
+    });
+    // Toujours proposer de créer un nouveau produit avec ce nom
+    if (texte !== "" && !trouves.some((p) => simplifier(p.nom) === simplifier(texte))) {
+        const creer = document.createElement("button");
+        creer.type = "button";
+        creer.className = "suggestion suggestion-creer";
+        creer.textContent = `＋ Nouveau produit « ${texte} »`;
+        creer.addEventListener("pointerdown", function (e) {
+            e.preventDefault();
+            rechercheCourses.value = "";
+            cacherBoite(boiteSuggestionsCourses);
+            ajouterAuPanier({ nom: texte });
+        });
+        boiteSuggestionsCourses.appendChild(creer);
+        boiteSuggestionsCourses.classList.remove("cache");
+    }
+});
+rechercheCourses.addEventListener("blur", () => cacherPlusTard(rechercheCourses, boiteSuggestionsCourses));
+
+function champPanier(article, cle, libelle, unite, quandChange) {
+    const bloc = document.createElement("label");
+    bloc.className = "champ-panier";
+    const titre = document.createElement("span");
+    titre.textContent = libelle;
+    const ligne = document.createElement("span");
+    ligne.className = "ligne-champ-panier";
+    const champ = document.createElement("input");
+    champ.type = cle === "nom" ? "text" : "number";
+    if (cle !== "nom") {
+        champ.inputMode = "decimal";
+        champ.step = "any";
+        champ.min = "0";
+    }
+    champ.placeholder = "--";
+    champ.value = article[cle] ?? "";
+    champ.addEventListener("input", function () {
+        article[cle] = cle === "nom" ? champ.value : (champ.value === "" ? null : parseFloat(champ.value));
+        quandChange();
+    });
+    ligne.appendChild(champ);
+    if (unite) {
+        const u = document.createElement("span");
+        u.className = "unite";
+        u.textContent = unite;
+        ligne.appendChild(u);
+    }
+    bloc.append(titre, ligne);
+    return bloc;
+}
+
+function afficherCourses(articleAMettreEnAvant) {
+    // --- Liste "À acheter" (d'après le stock)
+    const listeAAcheter = document.getElementById("liste-a-acheter");
+    listeAAcheter.innerHTML = "";
+    const aAcheter = produitsARacheter().sort((a, b) => simplifier(a.nom).localeCompare(simplifier(b.nom), "fr"));
+    document.getElementById("nb-a-acheter").textContent = aAcheter.length;
+    if (aAcheter.length === 0) {
+        listeAAcheter.innerHTML = '<p class="aide">Rien à racheter d\'après ton stock 👍</p>';
+    }
+    for (const p of aAcheter) {
+        const dansPanier = panier.some((x) => (p.code && x.code === p.code) || simplifier(x.nom) === simplifier(p.nom));
+        const ligne = document.createElement("button");
+        ligne.type = "button";
+        ligne.className = "a-acheter" + (dansPanier ? " coche" : "");
+        ligne.innerHTML = `<span class="case">${dansPanier ? "✓" : ""}</span>`;
+        const nom = document.createElement("span");
+        nom.className = "nom-a-acheter";
+        nom.textContent = p.nom;
+        const etat = document.createElement("small");
+        etat.textContent = niveauStock(p) === "fini" ? "fini" : "reste " + texteQuantite(p).toLowerCase();
+        ligne.append(nom, etat);
+        ligne.addEventListener("click", function () {
+            if (!dansPanier) {
+                ajouterAuPanier({ code: p.code, nom: p.nom });
+            }
+        });
+        listeAAcheter.appendChild(ligne);
+    }
+
+    // --- Panier
+    const conteneur = document.getElementById("panier");
+    conteneur.innerHTML = "";
+    if (panier.length === 0) {
+        conteneur.innerHTML = '<p class="aide vide-centre">🛒 Panier vide. Scanne un produit ou tape son nom.</p>';
+    }
+    for (const article of panier.slice().reverse()) {
+        const carte = document.createElement("div");
+        carte.className = "carte-panier" + (article === articleAMettreEnAvant ? " nouvelle" : "");
+
+        const entete = document.createElement("div");
+        entete.className = "entete-carte";
+        const titre = document.createElement("strong");
+        titre.textContent = (article.code ? "▦ " : "🥕 ") + article.nom;
+        const suppr = document.createElement("button");
+        suppr.type = "button";
+        suppr.className = "suppr-ingredient";
+        suppr.textContent = "✕";
+        suppr.setAttribute("aria-label", "Retirer du panier");
+        suppr.addEventListener("click", function () {
+            panier.splice(panier.indexOf(article), 1);
+            sauverPanier();
+            afficherCourses();
+        });
+        entete.append(titre, suppr);
+        carte.appendChild(entete);
+
+        const resume = document.createElement("p");
+        resume.className = "resume-carte";
+        const majResume = () => {
+            const total = (article.poidsPaquet || 0) * (article.nb || 0);
+            let texte = total > 0 ? `${total >= 1000 ? (total / 1000).toFixed(2) + " kg" : total + " g"}` : "poids inconnu (suivi plein / fini)";
+            if (article.prix > 0 && total > 0) {
+                texte += ` · ${(article.prix / (total / 1000)).toFixed(2)} €/kg`;
+            }
+            resume.textContent = texte;
+            majTotalPanier();
+            sauverPanier();
+        };
+
+        const grille = document.createElement("div");
+        grille.className = "grille-panier";
+        if (!article.connu) {
+            const champNom = champPanier(article, "nom", "Nom", "", majResume);
+            champNom.classList.add("pleine-largeur");
+            grille.appendChild(champNom);
+        }
+        grille.appendChild(champPanier(article, "poidsPaquet", "Poids / paquet", "g", majResume));
+        grille.appendChild(champPanier(article, "nb", "Nombre", "×", function () {
+            if (article.prixUnitaire && article.nb > 0) {
+                article.prix = Math.round(article.prixUnitaire * article.nb * 100) / 100;
+                const champPrix = carte.querySelector(".champ-prix input");
+                if (champPrix) {
+                    champPrix.value = article.prix;
+                }
+            }
+            majResume();
+        }));
+        const blocPrix = champPanier(article, "prix", "Prix payé", "€", function () {
+            article.prixUnitaire = article.prix && article.nb ? article.prix / article.nb : null;
+            majResume();
+        });
+        blocPrix.classList.add("champ-prix");
+        grille.appendChild(blocPrix);
+        carte.append(grille, resume);
+        majResume();
+        conteneur.appendChild(carte);
+    }
+    majTotalPanier();
+
+    // --- Historique
+    const listeHistorique = document.getElementById("liste-historique");
+    listeHistorique.innerHTML = "";
+    if (historiqueCourses.length === 0) {
+        listeHistorique.innerHTML = '<p class="aide">Pas encore de courses validées.</p>';
+    }
+    for (const c of historiqueCourses.slice().reverse().slice(0, 30)) {
+        const ligne = document.createElement("div");
+        ligne.className = "ligne-historique";
+        ligne.innerHTML = `<span>${c.date}</span><span>${c.nbArticles} article${c.nbArticles > 1 ? "s" : ""}</span><strong>${c.total.toFixed(2)} €</strong>`;
+        listeHistorique.appendChild(ligne);
+    }
+    if (historiqueCourses.length > 0) {
+        const mois = formaterDate(new Date()).slice(0, 7);
+        const totalMois = historiqueCourses.filter((c) => c.date.startsWith(mois)).reduce((t, c) => t + c.total, 0);
+        const bilan = document.createElement("p");
+        bilan.className = "plat-total";
+        bilan.textContent = `Ce mois-ci : ${totalMois.toFixed(2)} €`;
+        listeHistorique.appendChild(bilan);
+    }
+}
+
+function majTotalPanier() {
+    const total = panier.reduce((t, a) => t + (a.prix || 0), 0);
+    document.getElementById("panier-nb").textContent = `${panier.length} article${panier.length > 1 ? "s" : ""}`;
+    document.getElementById("panier-total").textContent = total.toFixed(2) + " €";
+    document.getElementById("btn-valider-courses").disabled = panier.length === 0;
+}
+
+document.getElementById("btn-valider-courses").addEventListener("click", async function () {
+    const sansNom = panier.find((a) => !a.nom || a.nom.trim() === "" || /^Produit \d+$/.test(a.nom));
+    if (sansNom && !confirm(`« ${sansNom.nom || "sans nom"} » n'a pas de vrai nom. Valider quand même ?`)) {
+        return;
+    }
+    const sansPrix = panier.filter((a) => !a.prix).length;
+    if (sansPrix && !confirm(`${sansPrix} article(s) sans prix. Valider quand même ?`)) {
+        return;
+    }
+
+    const date = formaterDate(new Date());
+    await activerStock();
+    let total = 0;
+    for (const a of panier) {
+        const grammes = (a.poidsPaquet || 0) * (a.nb || 0);
+        let p = trouverProduit(a.code, a.nom);
+        if (!p) {
+            p = { nom: a.nom.trim(), code: a.code || null, kcal100: a.kcal100 ?? null, prot100: a.prot100 ?? null, prixKg: 0, photoId: null, maj: date };
+            produits.push(p);
+        }
+        if (a.code && !p.code) {
+            p.code = a.code;
+        }
+        if (a.poidsPaquet) {
+            p.poidsPaquet = a.poidsPaquet;
+        }
+        if (a.prix > 0 && grammes > 0) {
+            p.prixKg = Math.round((a.prix / (grammes / 1000)) * 100) / 100;
+            p.maj = date;
+        }
+        // Ajout au stock
+        if (grammes > 0 && (!p.stock || p.stock.mode === "grammes")) {
+            const avant = p.stock ? Math.max(0, p.stock.quantite) : 0;
+            p.stock = {
+                mode: "grammes",
+                quantite: avant + grammes,
+                derniereQuantite: avant + grammes,
+                seuil: p.stock ? p.stock.seuil ?? null : null
+            };
+        } else {
+            p.stock = { mode: "etat", etat: "plein" };
+        }
+        await sauverProduit(p);
+        total += a.prix || 0;
+    }
+
+    historiqueCourses.push({
+        date: date,
+        nbArticles: panier.length,
+        total: Math.round(total * 100) / 100,
+        articles: panier.map((a) => ({ nom: a.nom, grammes: (a.poidsPaquet || 0) * (a.nb || 0), prix: a.prix || 0 }))
+    });
+    await ecrireDiversBDD("historique-courses", historiqueCourses);
+    const nb = panier.length;
+    panier = [];
+    clearTimeout(minuteurPanier);
+    await ecrireDiversBDD("panier", panier);
+    majBadges();
+    afficherCourses();
+    afficherToast(`✓ ${nb} article(s) rangés dans le stock · ${total.toFixed(2)} €`);
+});
+
+document.getElementById("btn-fermer-courses").addEventListener("click", () => fermerFenetre(fenetreCourses));
 
 // =====================================================================
 // 7. Ajout d'un repas
@@ -2380,14 +3190,17 @@ async function infosCodeBarres(code) {
     }
     const local = produits.find((p) => p.code === code);
     if (local) {
-        return { code, local: true, nom: local.nom, kcal100: local.kcal100, prot100: local.prot100, prixKg: local.prixKg };
+        return {
+            code, local: true, nom: local.nom, kcal100: local.kcal100, prot100: local.prot100,
+            prixKg: local.prixKg, poids: local.poidsPaquet || null
+        };
     }
 
     const annulation = new AbortController();
     const delai = setTimeout(() => annulation.abort(), 10000);
     try {
         const adresse = `https://world.openfoodfacts.org/api/v2/product/${code}.json`
-            + "?fields=product_name,product_name_fr,brands,nutriments";
+            + "?fields=product_name,product_name_fr,brands,nutriments,quantity,product_quantity,product_quantity_unit";
         const reponse = await fetch(adresse, { signal: annulation.signal });
         const donnees = await reponse.json();
         if (donnees.status !== 1 || !donnees.product) {
@@ -2406,6 +3219,7 @@ async function infosCodeBarres(code) {
         const proteines = n["proteins_100g"];
         return {
             code,
+            poids: poidsEmballage(produit),
             nom: marque ? `${nom} (${marque})` : nom,
             kcal100: kcal !== undefined ? arrondir(kcal) : undefined,
             prot100: proteines !== undefined ? arrondir(proteines) : undefined
@@ -2595,6 +3409,9 @@ async function exporterSauvegarde(partager) {
             jours: jours,
             produits: tousProduits,
             plats: tousPlats,
+            panier: panier,
+            historiqueCourses: historiqueCourses,
+            reglages: reglages,
             photos: photosTexte
         };
         const blob = new Blob([JSON.stringify(sauvegarde)], { type: "application/json" });
@@ -2820,6 +3637,23 @@ inputImport.addEventListener("change", async function () {
         }
         await chargerPlats();
 
+        // Panier, historique des courses, réglages
+        if (Array.isArray(sauvegarde.historiqueCourses)) {
+            const deja = new Set(historiqueCourses.map((c) => c.date + c.total));
+            for (const c of sauvegarde.historiqueCourses) {
+                if (!deja.has(c.date + c.total)) {
+                    historiqueCourses.push(c);
+                }
+            }
+            historiqueCourses.sort((a, b) => a.date.localeCompare(b.date));
+            await ecrireDiversBDD("historique-courses", historiqueCourses);
+        }
+        if (sauvegarde.reglages && sauvegarde.reglages.stockDepuis && !reglages.stockDepuis) {
+            reglages.stockDepuis = sauvegarde.reglages.stockDepuis;
+            await ecrireDiversBDD("reglages", reglages);
+        }
+        majBadges();
+
         alert(`Import terminé ✓ (${dates.length} jour(s), ${nbProduits} produit(s), ${nbPlats} plat(s))`);
         await chargerJour();
         afficherInfoStockage();
@@ -2907,6 +3741,7 @@ async function demarrer() {
         await migrerAnciennesDonnees();
         await chargerProduits();
         await chargerPlats();
+        await chargerDivers();
         await chargerJour();
         protegerStockage();
     } catch (e) {

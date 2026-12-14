@@ -286,6 +286,8 @@
         <nav class="menu-lateral">
             <p class="menu-titre">🍽 Suivi Repas</p>
             <button type="button" data-action="aujourdhui">📅 Aujourd'hui</button>
+            <button type="button" data-action="courses">🛒 Faire les courses <span id="badge-panier" class="badge cache"></span></button>
+            <button type="button" data-action="stock">📦 Stock <span id="badge-stock" class="badge badge-alerte cache"></span></button>
             <button type="button" data-action="plats">🍲 Mes plats</button>
             <button type="button" data-action="produits">🥫 Mes produits</button>
             <button type="button" data-action="claude">📋 Repas de Claude</button>
@@ -418,6 +420,110 @@
             </div>
         </div>
     </div>
+
+    <!-- Page "Faire les courses" -->
+    <div id="fenetre-courses" class="fenetre fenetre-bas cache">
+        <section class="bloc-sauvegarde feuille-bas feuille-haute feuille-pleine">
+            <div class="entete-feuille">
+                <h2>🛒 Faire les courses</h2>
+                <button id="btn-fermer-courses" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+            </div>
+
+            <div class="defilement">
+                <details id="bloc-a-acheter" class="bloc-a-acheter" open>
+                    <summary>📝 À acheter <span id="nb-a-acheter" class="badge badge-alerte"></span></summary>
+                    <div id="liste-a-acheter" class="liste-a-acheter"></div>
+                </details>
+
+                <div class="actions-courses">
+                    <button id="btn-courses-scanner" type="button" class="btn-plein">▦ Scanner un produit</button>
+                    <div class="champ-avec-effacer">
+                        <input id="courses-recherche" class="champ-recherche" type="text" placeholder="＋ Sans code-barres : tape le nom…" autocomplete="off">
+                        <div id="courses-suggestions" class="suggestions cache"></div>
+                    </div>
+                </div>
+                <p id="message-courses" class="message-produit cache"></p>
+
+                <div id="panier" class="panier"></div>
+
+                <details id="bloc-historique" class="bloc-historique">
+                    <summary>🧾 Historique des courses</summary>
+                    <div id="liste-historique"></div>
+                </details>
+            </div>
+
+            <div class="pied-courses">
+                <div class="total-panier">
+                    <span id="panier-nb">0 article</span>
+                    <strong id="panier-total">0.00 €</strong>
+                </div>
+                <button id="btn-valider-courses" type="button" class="btn-vert" disabled>✓ Valider les courses</button>
+            </div>
+        </section>
+    </div>
+
+    <!-- Page "Stock" -->
+    <div id="fenetre-stock" class="fenetre fenetre-bas cache">
+        <section class="bloc-sauvegarde feuille-bas feuille-haute feuille-pleine">
+            <div class="entete-feuille">
+                <h2>📦 Stock</h2>
+                <button id="btn-fermer-stock" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+            </div>
+            <div class="champ-avec-effacer">
+                <input id="stock-recherche" class="champ-recherche" type="text" placeholder="🔍 Chercher ou ＋ ajouter un produit au stock…" autocomplete="off">
+                <div id="stock-suggestions" class="suggestions cache"></div>
+            </div>
+            <div id="liste-stock" class="liste-produits"></div>
+            <div class="boutons-sauvegarde">
+                <button id="btn-stock-telecharger" type="button">⬇ Stock .txt</button>
+                <button id="btn-stock-partager" type="button" class="btn-partager">↗ Partager le stock</button>
+            </div>
+        </section>
+    </div>
+
+    <!-- Fiche stock d'un produit -->
+    <div id="fenetre-fiche-stock" class="fenetre ferme-au-clic-exterieur cache">
+        <div class="fenetre-contenu fiche-article">
+            <button id="btn-fermer-fiche-stock" type="button" class="btn-fermer-fiche" aria-label="Fermer">✕</button>
+            <h2 id="fs-nom" class="fiche-nom"></h2>
+            <div class="choix-mode">
+                <button id="fs-mode-grammes" type="button" class="mode">⚖️ En grammes</button>
+                <button id="fs-mode-etat" type="button" class="mode">🫙 Plein / fini</button>
+            </div>
+
+            <div id="fs-zone-grammes">
+                <div class="jauge"><div id="fs-jauge" class="jauge-remplie"></div></div>
+                <div class="ligne-quantite">
+                    <input id="fs-quantite" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
+                    <span class="unite">g</span>
+                </div>
+                <div class="boutons-quantite">
+                    <button type="button" data-delta="-100">−100</button>
+                    <button type="button" data-delta="-10">−10</button>
+                    <button type="button" data-delta="10">+10</button>
+                    <button type="button" data-delta="100">+100</button>
+                </div>
+                <label for="fs-seuil" class="fr-label">⚠️ « Presque fini » en dessous de (g)</label>
+                <input id="fs-seuil" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
+                <p id="fs-info" class="aide"></p>
+            </div>
+
+            <div id="fs-zone-etat" class="choix-etat">
+                <button type="button" data-etat="plein" class="etat plein">🟢 Plein</button>
+                <button type="button" data-etat="presque" class="etat presque">🟠 Presque fini</button>
+                <button type="button" data-etat="fini" class="etat fini">🔴 Fini</button>
+            </div>
+
+            <div class="boutons-photo">
+                <button id="btn-fs-jete" type="button" class="btn-orange">🗑 Jeté / fini</button>
+                <button id="btn-fs-confirmer" type="button" class="btn-vert" disabled>✓ Confirmer</button>
+            </div>
+            <button id="btn-fs-retirer" type="button" class="btn-fermer">Ne plus suivre ce produit</button>
+        </div>
+    </div>
+
+    <!-- Petit message en bas de l'écran -->
+    <div id="toast" class="toast cache"></div>
 
     <div id="popup-info" class="popup-cache"></div>
     <script src="script.js"></script>
