@@ -16,9 +16,14 @@
     <p class="nom-utilisateur">ELIAS Daniel</p>
 
     <h1>
-        <button id="btn-jour-prec" type="button">◀</button>
+        <span class="groupe-nav">
+            <button id="btn-menu" type="button" aria-label="Menu">☰</button>
+            <button id="btn-jour-prec" type="button">◀</button>
+        </span>
         <span id="date-affichage"></span>
-        <button id="btn-jour-suiv" type="button">▶</button>
+        <span class="groupe-nav droite">
+            <button id="btn-jour-suiv" type="button">▶</button>
+        </span>
     </h1>
 
     <div class="resume-haut">
@@ -40,7 +45,7 @@
             <label for="aliment">Aliment</label>
             <div class="ligne-aliment">
                 <div class="champ-avec-effacer">
-                    <input id="aliment" type="text" placeholder="Ex: Blanc de poulet" autocomplete="off" enterkeyhint="next">
+                    <input id="aliment" type="text" placeholder="--" autocomplete="off" enterkeyhint="next">
                     <button id="btn-effacer-aliment" type="button" class="btn-effacer cache" aria-label="Effacer le nom">✕</button>
                     <div id="suggestions" class="suggestions cache"></div>
                 </div>
@@ -50,19 +55,19 @@
             <div class="grille-2">
                 <div>
                     <label for="grammes">Grammes</label>
-                    <input id="grammes" type="number" inputmode="decimal" step="any" min="0" placeholder="150" enterkeyhint="next">
+                    <input id="grammes" type="number" inputmode="decimal" step="any" min="0" placeholder="--" enterkeyhint="next">
                 </div>
                 <div>
                     <label for="calories">Kcal / 100 g</label>
-                    <input id="calories" type="number" inputmode="decimal" step="any" min="0" placeholder="200" enterkeyhint="next">
+                    <input id="calories" type="number" inputmode="decimal" step="any" min="0" placeholder="--" enterkeyhint="next">
                 </div>
                 <div>
                     <label for="proteines">Prot. / 100 g</label>
-                    <input id="proteines" type="number" inputmode="decimal" step="any" min="0" placeholder="10" enterkeyhint="next">
+                    <input id="proteines" type="number" inputmode="decimal" step="any" min="0" placeholder="--" enterkeyhint="next">
                 </div>
                 <div>
                     <label for="prix-kg">Prix / kg (€)</label>
-                    <input id="prix-kg" type="number" inputmode="decimal" step="any" min="0" placeholder="12.50" enterkeyhint="done">
+                    <input id="prix-kg" type="number" inputmode="decimal" step="any" min="0" placeholder="--" enterkeyhint="done">
                 </div>
             </div>
 
@@ -148,6 +153,7 @@
 
     <!-- Champ caché utilisé pour prendre la photo d'un repas -->
     <input id="input-photo" type="file" accept="image/*" capture="environment" hidden>
+    <input id="input-photo-galerie" type="file" accept="image/*" multiple hidden>
 
     <!-- Fenêtre du scanner de code-barres -->
     <div id="fenetre-scanner" class="fenetre cache">
@@ -163,39 +169,56 @@
         </div>
     </div>
 
-    <!-- Fenêtre pour voir une photo en grand -->
+    <!-- Galerie : photos d'un repas ou d'un produit -->
     <div id="fenetre-photo" class="fenetre ferme-au-clic-exterieur cache">
         <div class="fenetre-contenu">
-            <img id="photo-grande" alt="Photo du repas">
+            <div class="galerie">
+                <button id="btn-photo-prec" type="button" class="btn-galerie" aria-label="Photo précédente">◀</button>
+                <img id="photo-grande" alt="Photo">
+                <button id="btn-photo-suiv" type="button" class="btn-galerie" aria-label="Photo suivante">▶</button>
+            </div>
+            <p id="photo-compteur" class="photo-compteur"></p>
             <div class="boutons-photo">
-                <button id="btn-remplacer-photo" type="button">Remplacer</button>
-                <button id="btn-supprimer-photo" type="button" class="btn-danger">Supprimer</button>
+                <button id="btn-photo-camera" type="button">📷 Photo</button>
+                <button id="btn-photo-galerie" type="button">🖼️ Galerie</button>
+                <button id="btn-supprimer-photo" type="button" class="btn-danger" aria-label="Supprimer cette photo">🗑</button>
             </div>
             <button id="btn-fermer-photo" type="button" class="btn-fermer">Fermer</button>
         </div>
     </div>
 
-    <!-- Fiche d'un article (clic sur son nom dans le tableau) -->
+    <!-- Fiche d'un article (clic sur son nom) : modifiable directement -->
     <div id="fenetre-fiche" class="fenetre ferme-au-clic-exterieur cache">
         <div class="fenetre-contenu fiche-article">
             <button id="btn-fermer-fiche" type="button" class="btn-fermer-fiche" aria-label="Fermer">✕</button>
-            <h2 id="fiche-nom" class="fiche-nom"></h2>
             <p id="fiche-repas" class="fiche-repas"></p>
-
-            <div class="fiche-grille">
-                <p class="fiche-titre-colonne">Pour 100 g</p>
-                <p class="fiche-titre-colonne">Cette portion</p>
-                <div class="fiche-valeur kcal"><small>Kcal</small><span id="fiche-kcal100"></span></div>
-                <div class="fiche-valeur kcal"><small>Kcal</small><span id="fiche-kcal"></span></div>
-                <div class="fiche-valeur prot"><small>Protéines</small><span id="fiche-prot100"></span></div>
-                <div class="fiche-valeur prot"><small>Protéines</small><span id="fiche-prot"></span></div>
-                <div class="fiche-valeur prix"><small>Prix / kg</small><span id="fiche-prixkg"></span></div>
-                <div class="fiche-valeur prix"><small>Prix</small><span id="fiche-prix"></span></div>
+            <input id="fiche-nom" class="fiche-nom-input" type="text" placeholder="--" autocomplete="off">
+            <div class="grille-2">
+                <div>
+                    <label for="fiche-grammes">Grammes</label>
+                    <input id="fiche-grammes" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
+                </div>
+                <div>
+                    <label for="fiche-kcal100">Kcal / 100 g</label>
+                    <input id="fiche-kcal100" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
+                </div>
+                <div>
+                    <label for="fiche-prot100">Prot. / 100 g</label>
+                    <input id="fiche-prot100" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
+                </div>
+                <div>
+                    <label for="fiche-prixkg">Prix / kg (€)</label>
+                    <input id="fiche-prixkg" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
+                </div>
             </div>
-
+            <div class="fr-stats trois">
+                <div class="fr-stat kcal"><span id="fiche-kcal"></span><small>kcal</small></div>
+                <div class="fr-stat prot"><span id="fiche-prot"></span><small>g prot</small></div>
+                <div class="fr-stat prix"><span id="fiche-prix"></span><small>€</small></div>
+            </div>
             <div class="boutons-photo">
-                <button id="btn-fiche-modifier" type="button">✏️ Modifier</button>
                 <button id="btn-fiche-supprimer" type="button" class="btn-danger">🗑 Supprimer</button>
+                <button id="btn-fiche-confirmer" type="button" class="btn-vert" disabled>✓ Confirmer</button>
             </div>
         </div>
     </div>
@@ -225,6 +248,11 @@
                 </div>
             </div>
 
+            <div class="boutons-photo">
+                <button id="btn-fr-recette" type="button" class="btn-bleu">📖 Recette</button>
+                <button id="btn-fr-plat" type="button" class="btn-violet">🍲 Enregistrer comme plat</button>
+            </div>
+
             <label for="fr-note" class="fr-label">📝 Notes</label>
             <textarea id="fr-note" rows="3" placeholder="Goût, faim après le repas, idées d'amélioration…"></textarea>
 
@@ -251,6 +279,144 @@
                 <button id="btn-valider-import-repas" type="button" class="btn-vert">✓ Créer le repas</button>
             </div>
         </section>
+    </div>
+
+    <!-- Menu latéral (bouton ☰) -->
+    <div id="fenetre-menu" class="fenetre fenetre-menu ferme-au-clic-exterieur cache">
+        <nav class="menu-lateral">
+            <p class="menu-titre">🍽 Suivi Repas</p>
+            <button type="button" data-action="aujourdhui">📅 Aujourd'hui</button>
+            <button type="button" data-action="plats">🍲 Mes plats</button>
+            <button type="button" data-action="produits">🥫 Mes produits</button>
+            <button type="button" data-action="claude">📋 Repas de Claude</button>
+            <button type="button" data-action="donnees">💾 Sauvegarde et export</button>
+        </nav>
+    </div>
+
+    <!-- Liste des produits (A à Z) -->
+    <div id="fenetre-produits" class="fenetre fenetre-bas cache">
+        <section class="bloc-sauvegarde feuille-bas feuille-haute">
+            <div class="entete-feuille">
+                <h2>🥫 Mes produits</h2>
+                <button id="btn-fermer-produits" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+            </div>
+            <input id="recherche-produits" class="champ-recherche" type="search" placeholder="🔍 Rechercher…" autocomplete="off">
+            <button id="btn-nouveau-produit" type="button" class="btn-plein">＋ Nouveau produit</button>
+            <div id="liste-produits" class="liste-produits"></div>
+        </section>
+    </div>
+
+    <!-- Fiche d'un produit -->
+    <div id="fenetre-produit" class="fenetre ferme-au-clic-exterieur cache">
+        <div class="fenetre-contenu fiche-article">
+            <button id="btn-fermer-produit" type="button" class="btn-fermer-fiche" aria-label="Fermer">✕</button>
+            <button id="produit-photo-zone" type="button" class="produit-photo-zone">
+                <img id="produit-photo" class="cache" alt="Photo du produit">
+                <span id="produit-sans-photo">📷 Ajouter une photo</span>
+            </button>
+            <div class="ligne-aliment">
+                <input id="produit-nom" class="fiche-nom-input" type="text" placeholder="--" autocomplete="off">
+                <button id="btn-produit-scanner" type="button" class="btn-scan-icone" aria-label="Scanner">▦</button>
+            </div>
+            <p id="produit-code" class="fiche-repas"></p>
+            <p id="message-fiche-produit" class="message-produit cache"></p>
+            <div class="grille-3">
+                <div>
+                    <label for="produit-kcal100">Kcal / 100 g</label>
+                    <input id="produit-kcal100" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
+                </div>
+                <div>
+                    <label for="produit-prot100">Prot. / 100 g</label>
+                    <input id="produit-prot100" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
+                </div>
+                <div>
+                    <label for="produit-prixkg">Prix / kg</label>
+                    <input id="produit-prixkg" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
+                </div>
+            </div>
+            <div class="boutons-photo">
+                <button id="btn-produit-ajouter-repas" type="button" class="btn-bleu">🍽 Ajouter à un repas</button>
+                <button id="btn-produit-confirmer" type="button" class="btn-vert" disabled>✓ Confirmer</button>
+            </div>
+            <div class="boutons-photo">
+                <button id="btn-produit-fusionner" type="button" class="btn-gris">🔗 Fusionner avec…</button>
+                <button id="btn-produit-supprimer" type="button" class="btn-danger">🗑 Supprimer</button>
+            </div>
+            <div id="zone-fusion" class="zone-fusion cache">
+                <p class="aide">Ce produit sera fusionné dans celui que tu choisis (ses anciens repas ne changent pas).</p>
+                <select id="select-fusion" class="select-periode"></select>
+                <button id="btn-fusion-valider" type="button" class="btn-violet">🔗 Fusionner</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Liste des plats -->
+    <div id="fenetre-plats" class="fenetre fenetre-bas cache">
+        <section class="bloc-sauvegarde feuille-bas feuille-haute">
+            <div class="entete-feuille">
+                <h2>🍲 Mes plats</h2>
+                <button id="btn-fermer-plats" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+            </div>
+            <button id="btn-nouveau-plat" type="button" class="btn-plein">＋ Nouveau plat</button>
+            <div id="liste-plats" class="liste-produits"></div>
+        </section>
+    </div>
+
+    <!-- Créer / modifier un plat -->
+    <div id="fenetre-plat" class="fenetre fenetre-bas cache">
+        <section class="bloc-sauvegarde feuille-bas feuille-haute">
+            <div class="entete-feuille">
+                <input id="plat-nom" class="fiche-nom-input" type="text" placeholder="--" autocomplete="off">
+                <button id="btn-fermer-plat" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+            </div>
+            <p id="plat-total" class="plat-total"></p>
+            <div id="plat-ingredients" class="liste-ingredients"></div>
+            <label for="plat-recherche" class="fr-label">＋ Ajouter un ingrédient</label>
+            <div class="champ-avec-effacer">
+                <input id="plat-recherche" class="champ-recherche" type="text" placeholder="--" autocomplete="off">
+                <div id="plat-suggestions" class="suggestions cache"></div>
+            </div>
+            <label for="plat-recette" class="fr-label">📖 Recette</label>
+            <textarea id="plat-recette" class="zone-texte" rows="5" placeholder="--"></textarea>
+            <div class="boutons-article">
+                <button id="btn-plat-supprimer" type="button" class="btn-rouge" aria-label="Supprimer le plat">🗑</button>
+                <button id="btn-plat-utiliser" type="button" class="btn-bleu-plein">🍽 Utiliser</button>
+                <button id="btn-plat-enregistrer" type="button" class="btn-vert">✓ Enregistrer</button>
+            </div>
+        </section>
+    </div>
+
+    <!-- Ajouter un plat (ou un produit) à un repas -->
+    <div id="fenetre-plat-repas" class="fenetre fenetre-bas cache">
+        <section class="bloc-sauvegarde feuille-bas">
+            <h2 id="pr-titre"></h2>
+            <label for="pr-destination" class="fr-label">Mettre dans</label>
+            <select id="pr-destination" class="select-periode"></select>
+            <p class="aide">Change les grammes si ta portion est différente :</p>
+            <div id="pr-ingredients" class="liste-ingredients"></div>
+            <p id="pr-total" class="plat-total"></p>
+            <div class="boutons-article">
+                <button id="btn-pr-annuler" type="button" class="btn-annuler">Annuler</button>
+                <button id="btn-pr-valider" type="button" class="btn-vert">✓ Ajouter</button>
+            </div>
+        </section>
+    </div>
+
+    <!-- Panneau recette : reste ouvert en haut pendant qu'on cuisine -->
+    <div id="panneau-recette" class="panneau-recette cache">
+        <div class="recette-entete">
+            <span id="recette-titre" class="recette-titre">📖 Recette</span>
+            <button id="btn-recette-modifier" type="button" aria-label="Modifier la recette">✏️</button>
+            <button id="btn-recette-reduire" type="button" aria-label="Réduire">▁</button>
+            <button id="btn-recette-fermer" type="button" aria-label="Fermer la recette">✕</button>
+        </div>
+        <div id="recette-corps" class="recette-corps">
+            <div id="recette-texte" class="recette-texte"></div>
+            <div id="recette-edition" class="recette-edition cache">
+                <textarea id="recette-champ" class="zone-texte" rows="8" placeholder="Colle ta recette ici"></textarea>
+                <button id="btn-recette-enregistrer" type="button" class="btn-vert">✓ Enregistrer la recette</button>
+            </div>
+        </div>
     </div>
 
     <div id="popup-info" class="popup-cache"></div>
