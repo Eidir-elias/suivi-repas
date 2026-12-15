@@ -34,7 +34,7 @@
 
 
     <!-- Fenêtre d'ajout / de modification d'un article (cachée au départ) -->
-    <div id="fenetre-article" class="fenetre fenetre-article cache">
+    <div id="fenetre-article" class="fenetre fenetre-article ferme-au-clic-exterieur cache">
         <form id="formulaire-article">
             <div class="ligne-titre-form">
                 <h2 id="titre-formulaire" class="titre-formulaire">Nouvel article</h2>
@@ -274,9 +274,12 @@
     </div>
 
     <!-- Fenêtre : remplir un repas avec le texte du projet Claude -->
-    <div id="fenetre-import-repas" class="fenetre fenetre-bas cache">
+    <div id="fenetre-import-repas" class="fenetre fenetre-bas ferme-au-clic-exterieur cache">
         <section class="bloc-sauvegarde feuille-bas">
-            <h2>📋 Repas proposé par Claude</h2>
+            <div class="entete-feuille">
+                <h2>📋 Repas proposé par Claude</h2>
+                <button id="btn-fermer-import-repas" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+            </div>
             <p class="aide">Colle le texte du projet Nutrition (lignes : aliment ; grammes ; kcal/100 g ; prot/100 g ; prix/kg).</p>
             <label for="select-repas-import" class="fr-label">Mettre dans</label>
             <select id="select-repas-import" class="select-periode"></select>
@@ -298,7 +301,7 @@
     <div id="fenetre-menu" class="fenetre fenetre-menu ferme-au-clic-exterieur cache">
         <nav class="menu-lateral">
             <p class="menu-titre">🍽 Suivi Repas</p>
-            <button type="button" data-action="aujourdhui">📅 Aujourd'hui</button>
+            <button type="button" data-action="aujourdhui">🏠 Accueil (aujourd'hui)</button>
             <button type="button" data-action="courses">🛒 Faire les courses <span id="badge-panier" class="badge cache"></span></button>
             <button type="button" data-action="stock">📦 Stock <span id="badge-stock" class="badge badge-alerte cache"></span></button>
             <button type="button" data-action="plats">🍲 Mes plats</button>
@@ -309,11 +312,12 @@
     </div>
 
     <!-- Liste des produits (A à Z) -->
-    <div id="fenetre-produits" class="fenetre fenetre-bas cache">
+    <div id="fenetre-produits" class="fenetre page-pleine cache">
         <section class="bloc-sauvegarde feuille-bas feuille-haute">
-            <div class="entete-feuille">
+            <div class="barre-page">
+                <button type="button" class="btn-menu-page" aria-label="Menu">☰</button>
                 <h2>🥫 Mes produits</h2>
-                <button id="btn-fermer-produits" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+                <button id="btn-fermer-produits" type="button" class="btn-accueil-page" aria-label="Accueil">🏠</button>
             </div>
             <input id="recherche-produits" class="champ-recherche" type="search" placeholder="🔍 Rechercher…" autocomplete="off">
             <button id="btn-nouveau-produit" type="button" class="btn-plein">＋ Nouveau produit</button>
@@ -384,11 +388,12 @@
     </div>
 
     <!-- Liste des plats -->
-    <div id="fenetre-plats" class="fenetre fenetre-bas cache">
+    <div id="fenetre-plats" class="fenetre page-pleine cache">
         <section class="bloc-sauvegarde feuille-bas feuille-haute">
-            <div class="entete-feuille">
+            <div class="barre-page">
+                <button type="button" class="btn-menu-page" aria-label="Menu">☰</button>
                 <h2>🍲 Mes plats</h2>
-                <button id="btn-fermer-plats" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+                <button id="btn-fermer-plats" type="button" class="btn-accueil-page" aria-label="Accueil">🏠</button>
             </div>
             <button id="btn-nouveau-plat" type="button" class="btn-plein">＋ Nouveau plat</button>
             <select id="tri-plats" class="select-periode" aria-label="Trier les plats">
@@ -407,7 +412,7 @@
     </div>
 
     <!-- Créer / modifier un plat -->
-    <div id="fenetre-plat" class="fenetre fenetre-bas cache">
+    <div id="fenetre-plat" class="fenetre fenetre-bas ferme-au-clic-exterieur cache">
         <section class="bloc-sauvegarde feuille-bas feuille-haute">
             <div class="entete-feuille">
                 <input id="plat-nom" class="fiche-nom-input" type="text" placeholder="--" autocomplete="off">
@@ -432,7 +437,7 @@
     </div>
 
     <!-- Ajouter un plat (ou un produit) à un repas -->
-    <div id="fenetre-plat-repas" class="fenetre fenetre-bas cache">
+    <div id="fenetre-plat-repas" class="fenetre fenetre-bas ferme-au-clic-exterieur cache">
         <section class="bloc-sauvegarde feuille-bas">
             <h2 id="pr-titre"></h2>
             <label for="pr-destination" class="fr-label">Mettre dans</label>
@@ -465,11 +470,12 @@
     </div>
 
     <!-- Page "Faire les courses" -->
-    <div id="fenetre-courses" class="fenetre fenetre-bas cache">
+    <div id="fenetre-courses" class="fenetre page-pleine cache">
         <section class="bloc-sauvegarde feuille-bas feuille-haute feuille-pleine">
-            <div class="entete-feuille">
+            <div class="barre-page">
+                <button type="button" class="btn-menu-page" aria-label="Menu">☰</button>
                 <h2>🛒 Faire les courses</h2>
-                <button id="btn-fermer-courses" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+                <button id="btn-fermer-courses" type="button" class="btn-accueil-page" aria-label="Accueil">🏠</button>
             </div>
 
             <div class="defilement">
@@ -506,11 +512,12 @@
     </div>
 
     <!-- Page "Stock" -->
-    <div id="fenetre-stock" class="fenetre fenetre-bas cache">
+    <div id="fenetre-stock" class="fenetre page-pleine cache">
         <section class="bloc-sauvegarde feuille-bas feuille-haute feuille-pleine">
-            <div class="entete-feuille">
+            <div class="barre-page">
+                <button type="button" class="btn-menu-page" aria-label="Menu">☰</button>
                 <h2>📦 Stock</h2>
-                <button id="btn-fermer-stock" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+                <button id="btn-fermer-stock" type="button" class="btn-accueil-page" aria-label="Accueil">🏠</button>
             </div>
             <div class="champ-avec-effacer">
                 <input id="stock-recherche" class="champ-recherche" type="text" placeholder="🔍 Chercher ou ＋ ajouter un produit au stock…" autocomplete="off">
@@ -537,7 +544,7 @@
             </div>
 
             <div id="fs-zone-grammes">
-                <div class="jauge"><div id="fs-jauge" class="jauge-remplie"></div></div>
+                <p id="fs-etat" class="pastille-etat"></p>
                 <div class="ligne-quantite">
                     <input id="fs-quantite" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
                     <span id="fs-unite" class="unite">g</span>
@@ -564,6 +571,22 @@
                 <button id="btn-fs-confirmer" type="button" class="btn-vert" disabled>✓ Confirmer</button>
             </div>
             <button id="btn-fs-retirer" type="button" class="btn-fermer">Ne plus suivre ce produit</button>
+        </div>
+    </div>
+
+    <!-- Fiche d'une course de l'historique (modifier / supprimer) -->
+    <div id="fenetre-fiche-course" class="fenetre ferme-au-clic-exterieur cache">
+        <div class="fenetre-contenu fiche-article">
+            <button id="btn-fermer-fiche-course" type="button" class="btn-fermer-fiche" aria-label="Fermer">✕</button>
+            <h2 class="fiche-nom">🧾 Course</h2>
+            <label for="fc-date" class="fr-label">Date</label>
+            <input id="fc-date" type="date" class="champ-recherche">
+            <div id="fc-articles" class="liste-ingredients"></div>
+            <p id="fc-total" class="plat-total"></p>
+            <div class="boutons-photo">
+                <button id="btn-fc-supprimer" type="button" class="btn-danger">🗑 Supprimer</button>
+                <button id="btn-fc-confirmer" type="button" class="btn-vert" disabled>✓ Confirmer</button>
+            </div>
         </div>
     </div>
 
