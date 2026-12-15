@@ -2450,3 +2450,111 @@ h1 .groupe-nav.droite {
 .toast {
     bottom: 110px;
 }
+
+/* =====================================================================
+   Version 6 : fenêtre Sauvegarde et export
+   ===================================================================== */
+#fenetre-donnees .feuille-haute {
+    height: auto;
+    max-height: 92vh;
+}
+
+.onglets {
+    margin-bottom: 4px;
+}
+
+.onglets .mode {
+    flex: 1;
+    padding: 10px 6px;
+    font-size: 14px;
+    font-weight: 700;
+    border: none;
+    border-radius: 9px;
+    background: none;
+    color: var(--gris);
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.onglets .mode.actif {
+    background-color: #ffffff;
+    color: var(--texte);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+.cases-contenu {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.case-contenu {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 12px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--gris);
+    background-color: #f8fafc;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+}
+
+.case-contenu .coche {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid #cbd5e1;
+    font-size: 11px;
+    color: transparent;
+    transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.case-contenu.cochee {
+    color: #1e1b4b;
+    background-color: #eef2ff;
+    border-color: #818cf8;
+}
+
+.case-contenu.cochee .coche {
+    background-color: var(--violet);
+    border-color: var(--violet);
+    color: #ffffff;
+}
+
+.case-contenu.sous-case {
+    font-size: 13px;
+    padding: 7px 10px;
+}
+
+.case-contenu:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.case-tout {
+    padding: 9px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--violet);
+    background: none;
+    border: 1.5px dashed #c4b5fd;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+#fenetre-donnees .boutons-sauvegarde {
+    margin-top: 6px;
+}
+
+#fenetre-donnees .info-stockage {
+    margin: 0;
+    font-size: 11px;
+    text-align: center;
+}

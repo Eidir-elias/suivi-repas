@@ -111,43 +111,37 @@
         </div>
     </div>
 
-    <button id="btn-ouvrir-donnees" type="button" class="btn-ouvrir-donnees">💾 Sauvegarde et export</button>
 
     <!-- Fenêtre "Sauvegarde et export" (cachée au départ) -->
     <div id="fenetre-donnees" class="fenetre fenetre-bas ferme-au-clic-exterieur cache">
-        <section class="bloc-sauvegarde feuille-bas">
-            <h2>Sauvegarde complète</h2>
-            <p class="aide">Copie des repas, notes, temps et photos. Télécharger donne un <b>.json</b>, Partager un <b>.txt</b> (Chrome ne partage pas les .json) : Importer accepte les deux.</p>
-            <p id="info-stockage" class="info-stockage">Calcul de l'espace utilisé…</p>
-            <select id="select-periode-sauvegarde" class="select-periode">
-                <option value="tout">Tout l'historique (conseillé)</option>
-                <option value="jour">Jour affiché</option>
-                <option value="3">3 derniers jours</option>
-                <option value="7">7 derniers jours</option>
-                <option value="30">30 derniers jours</option>
-            </select>
+        <section class="bloc-sauvegarde feuille-bas feuille-haute">
+            <div class="entete-feuille">
+                <h2>💾 Sauvegarde et export</h2>
+                <button id="btn-fermer-donnees" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+            </div>
+            <div class="choix-mode onglets">
+                <button id="onglet-json" type="button" class="mode actif">💾 Sauvegarde .json</button>
+                <button id="onglet-txt" type="button" class="mode">📄 Lisible .txt</button>
+            </div>
+            <div class="defilement">
+                <label for="select-periode-export" class="fr-label">Période</label>
+                <select id="select-periode-export" class="select-periode">
+                    <option value="tout">Tout l'historique</option>
+                    <option value="jour">Jour affiché</option>
+                    <option value="3">3 derniers jours</option>
+                    <option value="7">7 derniers jours</option>
+                    <option value="30">30 derniers jours</option>
+                </select>
+                <p class="fr-label">Contenu</p>
+                <div id="cases-contenu" class="cases-contenu"></div>
+            </div>
             <div class="boutons-sauvegarde">
-                <button id="btn-exporter" type="button">⬇ Télécharger</button>
-                <button id="btn-partager-sauvegarde" type="button" class="btn-partager">↗ Partager</button>
+                <button id="btn-export-telecharger" type="button">⬇ Télécharger</button>
+                <button id="btn-export-partager" type="button" class="btn-partager">↗ Partager</button>
                 <button id="btn-importer" type="button">⬆ Importer</button>
             </div>
             <input id="input-import" type="file" hidden>
-
-            <h2 class="titre-resume">Résumé lisible (.txt)</h2>
-            <p class="aide">Aliments, valeurs pour 100 g, totaux, notes et temps de cuisine. Pour toi ou pour Claude. Ne peut pas être réimporté.</p>
-            <select id="select-periode" class="select-periode">
-                <option value="jour">Jour affiché</option>
-                <option value="3">3 derniers jours</option>
-                <option value="7">7 derniers jours</option>
-                <option value="30">30 derniers jours</option>
-                <option value="tout">Tout l'historique</option>
-            </select>
-            <div class="boutons-sauvegarde">
-                <button id="btn-resume-telecharger" type="button">⬇ Télécharger</button>
-                <button id="btn-resume-partager" type="button" class="btn-partager">↗ Partager</button>
-            </div>
-
-            <button id="btn-fermer-donnees" type="button" class="btn-annuler">Fermer</button>
+            <p id="info-stockage" class="info-stockage"></p>
         </section>
     </div>
 

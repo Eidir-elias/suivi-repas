@@ -2170,8 +2170,7 @@ for (const bouton of fenetreMenu.querySelectorAll("[data-action]")) {
         } else if (action === "claude") {
             ouvrirImportRepas();
         } else if (action === "donnees") {
-            afficherInfoStockage();
-            ouvrirFenetre(fenetreDonnees);
+            ouvrirDonnees();
         }
     });
 }
@@ -3366,65 +3365,206 @@ function filtrerJours(tousLesJours, periode) {
     return { jours, titre, suffixe };
 }
 
-// ---- Sauvegarde complète (.json) ----
-async function exporterSauvegarde(partager) {
+// =====================================================================
+// Fenêtre "Sauvegarde et export" : on choisit le format, la période et le contenu
+// =====================================================================
+const fenetreDonnees = document.getElementById("fenetre-donnees");
+let ongletExport = "json";
+
+const CASES = {
+    json: [
+        { cle: "repas", texte: "🍽 Repas" },
+        { cle: "photos", texte: "📷 Photos", parent: "repas" },
+        { cle: "recettes", texte: "📖 Recettes", parent: "repas" },
+        { cle: "produits", texte: "🥫 Produits" },
+        { cle: "stock", texte: "📦 Stock" },
+        { cle: "plats", texte: "🍲 Plats" },
+        { cle: "courses", texte: "🛒 Courses" }
+    ],
+    txt: [
+        { cle: "suivi", texte: "📊 Suivi (totaux par jour)" },
+        { cle: "repas", texte: "🍽 Repas en détail" },
+        { cle: "recettes", texte: "📖 Recettes" },
+        { cle: "produits", texte: "🥫 Produits" },
+        { cle: "stock", texte: "📦 Stock" },
+        { cle: "plats", texte: "🍲 Plats" },
+        { cle: "courses", texte: "🛒 Courses" }
+    ]
+};
+// Ce qui est coché (gardé pendant que l'appli est ouverte)
+const coches = {
+    json: { repas: true, photos: true, recettes: true, produits: true, stock: true, plats: true, courses: true },
+    txt: { suivi: true, repas: true, recettes: false, produits: false, stock: false, plats: false, courses: false }
+};
+const periodes = { json: "tout", txt: "jour" };
+
+function afficherCases() {
+    const conteneur = document.getElementById("cases-contenu");
+    conteneur.innerHTML = "";
+    for (const c of CASES[ongletExport]) {
+        const bouton = document.createElement("button");
+        bouton.type = "button";
+        const desactive = c.parent && !coches[ongletExport][c.parent];
+        bouton.className = "case-contenu" + (coches[ongletExport][c.cle] && !desactive ? " cochee" : "") + (c.parent ? " sous-case" : "");
+        bouton.disabled = desactive;
+        bouton.innerHTML = '<span class="coche">✓</span>';
+        bouton.append(c.texte);
+        bouton.addEventListener("click", function () {
+            coches[ongletExport][c.cle] = !coches[ongletExport][c.cle];
+            afficherCases();
+        });
+        conteneur.appendChild(bouton);
+    }
+    const tout = document.createElement("button");
+    tout.type = "button";
+    tout.className = "case-tout";
+    const toutCoche = CASES[ongletExport].every((c) => coches[ongletExport][c.cle]);
+    tout.textContent = toutCoche ? "Tout décocher" : "Tout cocher";
+    tout.addEventListener("click", function () {
+        for (const c of CASES[ongletExport]) {
+            coches[ongletExport][c.cle] = !toutCoche;
+        }
+        afficherCases();
+    });
+    conteneur.appendChild(tout);
+}
+
+// Les cases réellement actives (une sous-case ne compte que si sa case parente est cochée)
+function choixActifs(onglet) {
+    const choix = {};
+    for (const c of CASES[onglet]) {
+        choix[c.cle] = Boolean(coches[onglet][c.cle] && (!c.parent || coches[onglet][c.parent]));
+    }
+    return choix;
+}
+
+function changerOnglet(onglet) {
+    periodes[ongletExport] = document.getElementById("select-periode-export").value;
+    ongletExport = onglet;
+    document.getElementById("onglet-json").classList.toggle("actif", onglet === "json");
+    document.getElementById("onglet-txt").classList.toggle("actif", onglet === "txt");
+    document.getElementById("btn-importer").classList.toggle("cache", onglet !== "json");
+    document.getElementById("select-periode-export").value = periodes[onglet];
+    afficherCases();
+}
+
+document.getElementById("onglet-json").addEventListener("click", () => changerOnglet("json"));
+document.getElementById("onglet-txt").addEventListener("click", () => changerOnglet("txt"));
+document.getElementById("select-periode-export").addEventListener("change", function () {
+    periodes[ongletExport] = this.value;
+});
+
+function ouvrirDonnees() {
+    afficherInfoStockage();
+    changerOnglet(ongletExport);
+    ouvrirFenetre(fenetreDonnees);
+}
+document.getElementById("btn-fermer-donnees").addEventListener("click", () => fermerFenetre(fenetreDonnees));
+
+function nomDuFichier(prefixe, choix, toutesLesCases, suffixe, extension) {
+    const coches = Object.keys(choix).filter((k) => choix[k]);
+    const partie = coches.length === toutesLesCases ? "complete" : coches.join("-");
+    return `suivi-repas-${prefixe}-${partie}-${suffixe}.${extension}`;
+}
+
+async function exporter(partager) {
+    const choix = choixActifs(ongletExport);
+    if (!Object.values(choix).some(Boolean)) {
+        afficherToast("Coche au moins une case");
+        return;
+    }
+    const periode = document.getElementById("select-periode-export").value;
     try {
-        const periode = document.getElementById("select-periode-sauvegarde").value;
-        const { jours, suffixe } = filtrerJours(await lireTousLesJours(), periode);
-
-        if (jours.length === 0) {
-            alert("Aucun jour enregistré sur cette période.");
-            return;
+        if (ongletExport === "json") {
+            const { blob, suffixe } = await construireSauvegarde(periode, choix);
+            await livrerFichier(blob, nomDuFichier("sauvegarde", choix, CASES.json.length, suffixe, "json"), partager);
+        } else {
+            const { texte, suffixe } = await construireTexte(periode, choix);
+            const blob = new Blob([texte], { type: "text/plain" });
+            await livrerFichier(blob, nomDuFichier("lisible", choix, CASES.txt.length, suffixe, "txt"), partager);
         }
-
-        // Seulement les photos des repas de la période
-        const idsUtiles = new Set();
-        for (const jour of jours) {
-            for (const r of jour.repas || []) {
-                for (const id of photosDe(r)) {
-                    idsUtiles.add(id);
-                }
-            }
-        }
-        // Les produits et les plats sont toujours sauvegardés en entier
-        const tousProduits = await lireTousProduitsBDD();
-        const tousPlats = await lireTousPlatsBDD();
-        for (const p of tousProduits) {
-            if (p.photoId) {
-                idsUtiles.add(p.photoId);
-            }
-        }
-        const photosTexte = [];
-        for (const photo of await lireToutesLesPhotos()) {
-            if (idsUtiles.has(photo.id)) {
-                photosTexte.push({ id: photo.id, image: await blobVersTexte(photo.blob) });
-            }
-        }
-
-        const sauvegarde = {
-            application: "suivi-repas",
-            version: 2,
-            exporteLe: new Date().toISOString(),
-            periode: periode,
-            jours: jours,
-            produits: tousProduits,
-            plats: tousPlats,
-            panier: panier,
-            historiqueCourses: historiqueCourses,
-            reglages: reglages,
-            photos: photosTexte
-        };
-        const blob = new Blob([JSON.stringify(sauvegarde)], { type: "application/json" });
-        await livrerFichier(blob, `suivi-repas-sauvegarde-${suffixe}.json`, partager);
     } catch (e) {
         alert("Erreur pendant l'export : " + e.message);
     }
 }
 
-document.getElementById("btn-exporter").addEventListener("click", () => exporterSauvegarde(false));
-document.getElementById("btn-partager-sauvegarde").addEventListener("click", () => exporterSauvegarde(true));
+document.getElementById("btn-export-telecharger").addEventListener("click", () => exporter(false));
+document.getElementById("btn-export-partager").addEventListener("click", () => exporter(true));
 
-// ---- Résumé lisible (.txt) ----
+// Les boutons "Partager" n'apparaissent que si le téléphone sait partager des fichiers
+if (!navigator.canShare) {
+    for (const btn of document.querySelectorAll(".btn-partager")) {
+        btn.classList.add("cache");
+    }
+}
+
+// ---- Sauvegarde .json (réimportable)
+async function construireSauvegarde(periode, choix) {
+    const { jours, suffixe } = filtrerJours(await lireTousLesJours(), periode);
+    const idsPhotos = new Set();
+
+    let joursExport = [];
+    if (choix.repas) {
+        joursExport = jours.map((jour) => ({
+            date: jour.date,
+            repas: (jour.repas || []).map(function (r) {
+                const copie = { ...r };
+                copie.photoIds = choix.photos ? photosDe({ ...r }).slice() : [];
+                delete copie.photoId;
+                if (!choix.recettes) {
+                    delete copie.recette;
+                }
+                copie.photoIds.forEach((id) => idsPhotos.add(id));
+                return copie;
+            })
+        }));
+    }
+
+    // Produits et stock : toujours en entier (pas de période)
+    let produitsExport = [];
+    if (choix.produits || choix.stock) {
+        produitsExport = (await lireTousProduitsBDD())
+            .filter((p) => choix.produits || p.stock)
+            .map(function (p) {
+                const copie = { ...p };
+                if (!choix.stock) {
+                    delete copie.stock;
+                }
+                if (!choix.produits || !choix.photos) {
+                    copie.photoId = choix.produits && coches.json.photos ? copie.photoId : null;
+                }
+                if (copie.photoId) {
+                    idsPhotos.add(copie.photoId);
+                }
+                return copie;
+            });
+    }
+
+    const photosTexte = [];
+    for (const photo of await lireToutesLesPhotos()) {
+        if (idsPhotos.has(photo.id)) {
+            photosTexte.push({ id: photo.id, image: await blobVersTexte(photo.blob) });
+        }
+    }
+
+    const sauvegarde = {
+        application: "suivi-repas",
+        version: 3,
+        exporteLe: new Date().toISOString(),
+        periode: periode,
+        contenu: choix,
+        jours: joursExport,
+        produits: produitsExport,
+        plats: choix.plats ? await lireTousPlatsBDD() : [],
+        panier: choix.courses ? panier : [],
+        historiqueCourses: choix.courses ? historiqueCourses : [],
+        reglages: reglages,
+        photos: photosTexte
+    };
+    return { blob: new Blob([JSON.stringify(sauvegarde)], { type: "application/json" }), suffixe };
+}
+
+// ---- Fichier lisible .txt
 function colonne(texte, largeur, aDroite) {
     texte = String(texte);
     if (texte.length > largeur) {
@@ -3439,103 +3579,178 @@ function ligneTableau(nom, g, kcal100, prot100, prixKg, kcal, prot, prix) {
         + " | " + colonne(kcal, 6, true) + " | " + colonne(prot, 5, true) + " | " + colonne(prix, 5, true);
 }
 
-async function construireResume(periode) {
-    const { jours, titre: titrePeriode } = filtrerJours(await lireTousLesJours(), periode);
+function totalArticles(articles) {
+    let kcal = 0;
+    let prot = 0;
+    let prix = 0;
+    for (const a of articles) {
+        kcal += (a.grammes * (a.kcal100 || 0)) / 100;
+        prot += (a.grammes * (a.prot100 || 0)) / 100;
+        prix += (a.grammes * (a.prixKg || 0)) / 1000;
+    }
+    return { kcal, prot, prix };
+}
 
+async function construireTexte(periode, choix) {
+    const { jours, titre: titrePeriode, suffixe } = filtrerJours(await lireTousLesJours(), periode);
     const nomUtilisateur = document.querySelector(".nom-utilisateur").textContent.trim();
-    const lignes = [];
-    lignes.push(`SUIVI REPAS — ${nomUtilisateur}`);
-    lignes.push(`Période : ${titrePeriode}`);
-    lignes.push("Colonnes : aliment | grammes | kcal/100g | prot/100g | €/kg | kcal | prot (g) | €");
-    lignes.push("");
+    const joursRemplis = jours.filter((j) => (j.repas || []).some((r) => r.articles && r.articles.length));
+    const L = [];
+    L.push(`SUIVI REPAS — ${nomUtilisateur}`);
+    L.push(`Période : ${titrePeriode} · exporté le ${formaterDate(new Date())}`);
+    L.push("");
 
-    let joursAvecDonnees = 0;
-    let sommeKcal = 0;
-    let sommeProt = 0;
-    let sommePrix = 0;
-
-    for (const jour of jours) {
-        const repasRemplis = (jour.repas || []).filter((r) => r.articles && r.articles.length > 0);
-        if (repasRemplis.length === 0) {
-            continue;
+    // 📊 Suivi : une ligne par jour
+    if (choix.suivi) {
+        L.push("==================== 📊 SUIVI ====================");
+        L.push(colonne("Date", 10) + " | " + colonne("Repas", 5, true) + " | " + colonne("kcal", 6, true)
+            + " | " + colonne("prot g", 6, true) + " | " + colonne("€", 6, true));
+        let sK = 0;
+        let sP = 0;
+        let sE = 0;
+        for (const jour of joursRemplis) {
+            const repasRemplis = jour.repas.filter((r) => r.articles && r.articles.length);
+            const t = totalArticles(repasRemplis.flatMap((r) => r.articles));
+            sK += t.kcal;
+            sP += t.prot;
+            sE += t.prix;
+            L.push(colonne(jour.date, 10) + " | " + colonne(repasRemplis.length, 5, true) + " | " + colonne(t.kcal.toFixed(0), 6, true)
+                + " | " + colonne(t.prot.toFixed(1), 6, true) + " | " + colonne(t.prix.toFixed(2), 6, true));
         }
-        joursAvecDonnees++;
-        let jourKcal = 0;
-        let jourProt = 0;
-        let jourPrix = 0;
-
-        lignes.push(`==================== ${jour.date} ====================`);
-        for (const r of repasRemplis) {
-            let rKcal = 0;
-            let rProt = 0;
-            let rPrix = 0;
-            const nbPhotos = photosDe(r).length;
-            lignes.push(`-- ${r.nom}${nbPhotos ? ` (${nbPhotos} photo${nbPhotos > 1 ? "s" : ""})` : ""} --`);
-            if (r.note && r.note.trim() !== "") {
-                lignes.push("Note : " + r.note.trim().replace(/\n/g, " / "));
-            }
-            if (r.chrono && tempsChrono(r) > 0) {
-                lignes.push("Temps de cuisine : " + dureeLisible(tempsChrono(r)) + (r.chrono.debut ? " (en cours)" : ""));
-            }
-            lignes.push(ligneTableau("Aliment", "g", "kc/100", "pr/100", "€/kg", "kcal", "prot", "€"));
-            for (const a of r.articles) {
-                const kcal = (a.grammes * a.kcal100) / 100;
-                const prot = (a.grammes * a.prot100) / 100;
-                const prix = (a.grammes * a.prixKg) / 1000;
-                rKcal += kcal;
-                rProt += prot;
-                rPrix += prix;
-                lignes.push(ligneTableau(a.nom, a.grammes, a.kcal100, a.prot100, (a.prixKg || 0).toFixed(2),
-                    kcal.toFixed(1), prot.toFixed(1), prix.toFixed(2)));
-            }
-            lignes.push(ligneTableau("Sous-total " + r.nom, "", "", "", "", rKcal.toFixed(1), rProt.toFixed(1), rPrix.toFixed(2)));
-            lignes.push("");
-            jourKcal += rKcal;
-            jourProt += rProt;
-            jourPrix += rPrix;
+        if (joursRemplis.length === 0) {
+            L.push("Aucun repas sur cette période.");
+        } else {
+            const n = joursRemplis.length;
+            L.push(`Moyenne sur ${n} jour(s) : ${(sK / n).toFixed(0)} kcal | ${(sP / n).toFixed(1)} g prot | ${(sE / n).toFixed(2)} €`);
         }
-        lignes.push(ligneTableau("TOTAL DU JOUR", "", "", "", "", jourKcal.toFixed(1), jourProt.toFixed(1), jourPrix.toFixed(2)));
-        lignes.push("");
-        sommeKcal += jourKcal;
-        sommeProt += jourProt;
-        sommePrix += jourPrix;
+        L.push("");
     }
 
-    if (joursAvecDonnees === 0) {
-        lignes.push("Aucun repas enregistré sur cette période.");
-    } else if (joursAvecDonnees > 1) {
-        lignes.push("==================== BILAN ====================");
-        lignes.push(`Jours avec des repas : ${joursAvecDonnees}`);
-        lignes.push(`Total : ${sommeKcal.toFixed(0)} kcal | ${sommeProt.toFixed(1)} g prot | ${sommePrix.toFixed(2)} €`);
-        lignes.push(`Moyenne par jour : ${(sommeKcal / joursAvecDonnees).toFixed(0)} kcal | `
-            + `${(sommeProt / joursAvecDonnees).toFixed(1)} g prot | ${(sommePrix / joursAvecDonnees).toFixed(2)} €`);
+    // 🍽 Repas en détail
+    if (choix.repas) {
+        L.push("==================== 🍽 REPAS ====================");
+        L.push("Colonnes : aliment | grammes | kcal/100g | prot/100g | €/kg | kcal | prot (g) | €");
+        if (joursRemplis.length === 0) {
+            L.push("Aucun repas sur cette période.");
+        }
+        for (const jour of joursRemplis) {
+            L.push("");
+            L.push(`---------- ${jour.date} ----------`);
+            for (const r of jour.repas.filter((x) => x.articles && x.articles.length)) {
+                const nbPhotos = photosDe({ ...r }).length;
+                const titre = (r.note || "").split("\n")[0].trim();
+                L.push(`-- ${r.nom}${titre ? " : " + titre : ""}${nbPhotos ? ` (${nbPhotos} photo${nbPhotos > 1 ? "s" : ""})` : ""} --`);
+                if (r.note && r.note.trim().includes("\n")) {
+                    L.push("Note : " + r.note.trim().replace(/\n/g, " / "));
+                }
+                if (r.chrono && tempsChrono(r) > 0) {
+                    L.push("Temps de cuisine : " + dureeLisible(tempsChrono(r)) + (r.chrono.debut ? " (en cours)" : ""));
+                }
+                L.push(ligneTableau("Aliment", "g", "kc/100", "pr/100", "€/kg", "kcal", "prot", "€"));
+                for (const a of r.articles) {
+                    L.push(ligneTableau(a.nom, a.grammes, a.kcal100, a.prot100, (a.prixKg || 0).toFixed(2),
+                        ((a.grammes * a.kcal100) / 100).toFixed(1), ((a.grammes * a.prot100) / 100).toFixed(1),
+                        ((a.grammes * (a.prixKg || 0)) / 1000).toFixed(2)));
+                }
+                const t = totalArticles(r.articles);
+                L.push(ligneTableau("Sous-total", "", "", "", "", t.kcal.toFixed(1), t.prot.toFixed(1), t.prix.toFixed(2)));
+            }
+            const tj = totalArticles(jour.repas.flatMap((r) => r.articles || []));
+            L.push(ligneTableau("TOTAL DU JOUR", "", "", "", "", tj.kcal.toFixed(1), tj.prot.toFixed(1), tj.prix.toFixed(2)));
+        }
+        L.push("");
     }
 
-    return lignes.join("\n");
+    // 📖 Recettes des repas de la période
+    if (choix.recettes) {
+        L.push("==================== 📖 RECETTES ====================");
+        let nb = 0;
+        for (const jour of jours) {
+            for (const r of jour.repas || []) {
+                if (r.recette && r.recette.trim()) {
+                    nb++;
+                    const titre = (r.note || "").split("\n")[0].trim();
+                    L.push("");
+                    L.push(`---------- ${jour.date} · ${r.nom}${titre ? " : " + titre : ""} ----------`);
+                    L.push(r.recette.trim());
+                }
+            }
+        }
+        if (nb === 0) {
+            L.push("Aucune recette sur cette période.");
+        }
+        L.push("");
+    }
+
+    // 🥫 Produits
+    if (choix.produits) {
+        L.push("==================== 🥫 PRODUITS ====================");
+        L.push(colonne("Produit", 28) + " | " + colonne("kcal/100", 8, true) + " | " + colonne("prot/100", 8, true)
+            + " | " + colonne("€/kg", 7, true) + " | code-barres");
+        const tries = produits.slice().sort((x, y) => simplifier(x.nom).localeCompare(simplifier(y.nom), "fr"));
+        for (const pr of tries) {
+            L.push(colonne(pr.nom, 28) + " | " + colonne(pr.kcal100 ?? "?", 8, true) + " | " + colonne(pr.prot100 ?? "?", 8, true)
+                + " | " + colonne((pr.prixKg || 0).toFixed(2), 7, true) + " | " + (pr.code || "-"));
+        }
+        L.push("");
+    }
+
+    // 📦 Stock (même contenu que l'export de la page Stock)
+    if (choix.stock) {
+        L.push("==================== 📦 STOCK ====================");
+        L.push(...construireTexteStock().split("\n").slice(1));
+        L.push("");
+    }
+
+    // 🍲 Plats
+    if (choix.plats) {
+        L.push("==================== 🍲 PLATS ====================");
+        if (plats.length === 0) {
+            L.push("Aucun plat.");
+        }
+        for (const plat of plats.slice().sort((x, y) => simplifier(x.nom).localeCompare(simplifier(y.nom), "fr"))) {
+            const ingredients = plat.ingredients.map(valeursActuelles);
+            L.push("");
+            L.push(`-- ${plat.nom} : ${totaux(ingredients)} --`);
+            for (const ing of ingredients) {
+                L.push(`  • ${ing.nom} : ${ing.grammes} g`);
+            }
+            if (plat.recette) {
+                L.push("  Recette : " + plat.recette.replace(/\n/g, "\n  "));
+            }
+        }
+        L.push("");
+    }
+
+    // 🛒 Courses de la période
+    if (choix.courses) {
+        L.push("==================== 🛒 COURSES ====================");
+        const dates = new Set(jours.map((j) => j.date));
+        const courses = periode === "tout" ? historiqueCourses : historiqueCourses.filter((c) => dates.has(c.date) || c.date >= (jours[0] || {}).date);
+        if (courses.length === 0) {
+            L.push("Aucune course validée sur cette période.");
+        }
+        let total = 0;
+        for (const c of courses) {
+            total += c.total;
+            L.push(`${c.date} — ${c.nbArticles} article(s) — ${c.total.toFixed(2)} €`);
+            for (const a of c.articles || []) {
+                L.push(`  • ${a.nom}${a.grammes ? " · " + a.grammes + " g" : ""}${a.prix ? " · " + a.prix.toFixed(2) + " €" : ""}`);
+            }
+        }
+        if (courses.length > 0) {
+            L.push(`Total : ${total.toFixed(2)} €`);
+        }
+        if (panier.length > 0) {
+            L.push(`(Panier en cours, pas encore validé : ${panier.length} article(s))`);
+        }
+        L.push("");
+    }
+
+    return { texte: L.join("\n"), suffixe };
 }
 
-async function exporterResume(partager) {
-    try {
-        const periode = document.getElementById("select-periode").value;
-        const texte = await construireResume(periode);
-        const blob = new Blob([texte], { type: "text/plain" });
-        const { suffixe } = filtrerJours([], periode);
-        await livrerFichier(blob, `suivi-repas-resume-${suffixe}.txt`, partager);
-    } catch (e) {
-        alert("Erreur pendant la création du résumé : " + e.message);
-    }
-}
-
-document.getElementById("btn-resume-telecharger").addEventListener("click", () => exporterResume(false));
-document.getElementById("btn-resume-partager").addEventListener("click", () => exporterResume(true));
-
-// Les boutons "Partager" n'apparaissent que si le téléphone sait partager des fichiers
-if (!navigator.canShare) {
-    for (const btn of document.querySelectorAll(".btn-partager")) {
-        btn.classList.add("cache");
-    }
-}
-
+// ---- Importer une sauvegarde .json (seulement ce qui est coché)
 document.getElementById("btn-importer").addEventListener("click", function () {
     inputImport.value = "";
     inputImport.click();
@@ -3551,9 +3766,8 @@ inputImport.addEventListener("change", async function () {
     try {
         sauvegarde = JSON.parse(await fichier.text());
     } catch (e) {
-        alert(`« ${fichier.name} » n'est pas une sauvegarde complète.\n\n`
-            + "Choisis un fichier qui commence par « suivi-repas-sauvegarde ». "
-            + "Les fichiers « suivi-repas-resume » ne peuvent pas être importés.");
+        alert(`« ${fichier.name} » n'est pas une sauvegarde.\n\n`
+            + "Choisis un fichier « suivi-repas-sauvegarde-… ». Les fichiers « lisible » (.txt de l'onglet Lisible) ne peuvent pas être importés.");
         return;
     }
     if (!sauvegarde || sauvegarde.application !== "suivi-repas" || !Array.isArray(sauvegarde.jours)) {
@@ -3561,39 +3775,82 @@ inputImport.addEventListener("change", async function () {
         return;
     }
 
+    const choix = choixActifs("json");
     const dates = sauvegarde.jours.map((j) => j.date).sort();
-    const plage = dates.length === 0 ? "" : dates.length > 1 ? `du ${dates[0]} au ${dates[dates.length - 1]}` : `le ${dates[0]}`;
-    const nbProduits = (sauvegarde.produits || []).length;
-    const nbPlats = (sauvegarde.plats || []).length;
-    if (!confirm(`Importer ${dates.length} jour(s) ${plage}, ${nbProduits} produit(s) et ${nbPlats} plat(s) ?\n`
-        + "Les jours déjà présents avec la même date seront remplacés.")) {
+    const lignes = [];
+    if (choix.repas && dates.length) {
+        lignes.push(`🍽 ${dates.length} jour(s) de repas (${dates[0]} → ${dates[dates.length - 1]})`
+            + (choix.photos ? " avec photos" : "") + (choix.recettes ? " et recettes" : ""));
+    }
+    const prodFichier = sauvegarde.produits || [];
+    if (choix.produits && prodFichier.length) {
+        lignes.push(`🥫 ${prodFichier.length} produit(s)`);
+    }
+    if (choix.stock && prodFichier.some((x) => x.stock)) {
+        lignes.push(`📦 le stock de ${prodFichier.filter((x) => x.stock).length} produit(s)`);
+    }
+    if (choix.plats && (sauvegarde.plats || []).length) {
+        lignes.push(`🍲 ${sauvegarde.plats.length} plat(s)`);
+    }
+    if (choix.courses && ((sauvegarde.historiqueCourses || []).length || (sauvegarde.panier || []).length)) {
+        lignes.push(`🛒 ${(sauvegarde.historiqueCourses || []).length} course(s)` + ((sauvegarde.panier || []).length ? " + le panier" : ""));
+    }
+    if (lignes.length === 0) {
+        alert("Rien à importer : ce fichier ne contient pas les éléments cochés.");
+        return;
+    }
+    if (!confirm("Importer :\n• " + lignes.join("\n• ") + "\n\nLes jours déjà présents avec la même date seront remplacés.")) {
         return;
     }
 
     try {
-        // Les photos reçoivent de nouveaux numéros : on garde la correspondance
+        // Photos utiles seulement
+        const photosVoulues = new Set();
+        if (choix.repas && choix.photos) {
+            sauvegarde.jours.forEach((j) => (j.repas || []).forEach((r) => photosDe(r).forEach((id) => photosVoulues.add(id))));
+        }
+        if (choix.produits && coches.json.photos) {
+            prodFichier.forEach((x) => x.photoId && photosVoulues.add(x.photoId));
+        }
         const correspondance = new Map();
         for (const photo of sauvegarde.photos || []) {
-            const blob = await (await fetch(photo.image)).blob();
-            correspondance.set(photo.id, await ajouterPhotoBDD(blob));
+            if (photosVoulues.has(photo.id)) {
+                const blob = await (await fetch(photo.image)).blob();
+                correspondance.set(photo.id, await ajouterPhotoBDD(blob));
+            }
         }
-
         const nouvelId = (ancien) => correspondance.get(ancien) || null;
 
-        sauvegarde.jours.sort((a, b) => a.date.localeCompare(b.date));
-        for (const jour of sauvegarde.jours) {
-            for (const r of jour.repas || []) {
-                r.photoIds = photosDe(r).map(nouvelId).filter((id) => id !== null);
+        // Repas
+        if (choix.repas) {
+            sauvegarde.jours.sort((x, y) => x.date.localeCompare(y.date));
+            for (const jour of sauvegarde.jours) {
+                const existant = await lireJour(jour.date);
+                (jour.repas || []).forEach(function (r, k) {
+                    const ancien = existant && existant.repas ? existant.repas[k] : null;
+                    r.photoIds = choix.photos ? photosDe(r).map(nouvelId).filter((id) => id !== null) : (ancien ? photosDe(ancien) : []);
+                    if (!choix.recettes) {
+                        r.recette = ancien ? ancien.recette || "" : "";
+                    }
+                });
+                await ecrireJour(jour.date, jour.repas || []);
             }
-            await ecrireJour(jour.date, jour.repas || []);
         }
 
-        // Produits : on garde la version la plus récente
-        for (const sp of sauvegarde.produits || []) {
-            const photo = sp.photoId ? nouvelId(sp.photoId) : null;
-            const existant = trouverProduit(sp.code, sp.nom);
-            if (existant) {
-                if (!existant.maj || (sp.maj && sp.maj >= existant.maj)) {
+        // Produits et/ou stock
+        if (choix.produits || choix.stock) {
+            for (const sp of prodFichier) {
+                const photo = sp.photoId ? nouvelId(sp.photoId) : null;
+                let existant = trouverProduit(sp.code, sp.nom);
+                if (!existant && !choix.produits && !sp.stock) {
+                    continue;
+                }
+                if (!existant) {
+                    existant = { ...sp, photoId: null };
+                    delete existant.id;
+                    delete existant.stock;
+                    produits.push(existant);
+                } else if (choix.produits && (!existant.maj || (sp.maj && sp.maj >= existant.maj))) {
                     existant.kcal100 = sp.kcal100;
                     existant.prot100 = sp.prot100;
                     existant.prixKg = sp.prixKg;
@@ -3602,73 +3859,70 @@ inputImport.addEventListener("change", async function () {
                 if (!existant.code && sp.code) {
                     existant.code = sp.code;
                 }
-                if (!existant.photoId && photo) {
+                if (photo && !existant.photoId) {
                     existant.photoId = photo;
                 } else if (photo) {
                     await supprimerPhotoBDD(photo);
                 }
+                if (choix.stock && sp.stock) {
+                    existant.stock = sp.stock;
+                }
                 await sauverProduit(existant);
-            } else {
-                const p = { ...sp, photoId: photo };
-                delete p.id;
-                produits.push(p);
-                await sauverProduit(p);
             }
         }
-        // Produits des repas importés (pour les anciennes sauvegardes)
-        for (const jour of sauvegarde.jours) {
-            for (const r of jour.repas || []) {
-                for (const a of r.articles || []) {
-                    await enregistrerProduit(a, jour.date);
+        if (choix.produits && choix.repas) {
+            for (const jour of sauvegarde.jours) {
+                for (const r of jour.repas || []) {
+                    for (const art of r.articles || []) {
+                        await enregistrerProduit(art, jour.date);
+                    }
                 }
             }
         }
-
-        // Plats : même nom = remplacé
-        for (const sp of sauvegarde.plats || []) {
-            const existant = plats.find((x) => simplifier(x.nom) === simplifier(sp.nom));
-            const plat = { ...sp };
-            if (existant) {
-                plat.id = existant.id;
-            } else {
-                delete plat.id;
-            }
-            plat.id = await ecrirePlatBDD(plat);
-        }
-        await chargerPlats();
-
-        // Panier, historique des courses, réglages
-        if (Array.isArray(sauvegarde.historiqueCourses)) {
-            const deja = new Set(historiqueCourses.map((c) => c.date + c.total));
-            for (const c of sauvegarde.historiqueCourses) {
-                if (!deja.has(c.date + c.total)) {
-                    historiqueCourses.push(c);
-                }
-            }
-            historiqueCourses.sort((a, b) => a.date.localeCompare(b.date));
-            await ecrireDiversBDD("historique-courses", historiqueCourses);
-        }
-        if (sauvegarde.reglages && sauvegarde.reglages.stockDepuis && !reglages.stockDepuis) {
+        if (choix.stock && sauvegarde.reglages && sauvegarde.reglages.stockDepuis && !reglages.stockDepuis) {
             reglages.stockDepuis = sauvegarde.reglages.stockDepuis;
             await ecrireDiversBDD("reglages", reglages);
         }
-        majBadges();
 
-        alert(`Import terminé ✓ (${dates.length} jour(s), ${nbProduits} produit(s), ${nbPlats} plat(s))`);
+        // Plats (même nom = remplacé)
+        if (choix.plats) {
+            for (const sp of sauvegarde.plats || []) {
+                const existant = plats.find((x) => simplifier(x.nom) === simplifier(sp.nom));
+                const plat = { ...sp };
+                if (existant) {
+                    plat.id = existant.id;
+                } else {
+                    delete plat.id;
+                }
+                await ecrirePlatBDD(plat);
+            }
+            await chargerPlats();
+        }
+
+        // Courses : historique fusionné + panier si le tien est vide
+        if (choix.courses) {
+            const deja = new Set(historiqueCourses.map((c) => c.date + "|" + c.total));
+            for (const c of sauvegarde.historiqueCourses || []) {
+                if (!deja.has(c.date + "|" + c.total)) {
+                    historiqueCourses.push(c);
+                }
+            }
+            historiqueCourses.sort((x, y) => x.date.localeCompare(y.date));
+            await ecrireDiversBDD("historique-courses", historiqueCourses);
+            if (panier.length === 0 && (sauvegarde.panier || []).length) {
+                panier = sauvegarde.panier;
+                await ecrireDiversBDD("panier", panier);
+            }
+        }
+
+        majBadges();
         await chargerJour();
         afficherInfoStockage();
+        alert("Import terminé ✓\n• " + lignes.join("\n• "));
     } catch (e) {
         alert("Erreur pendant l'import : " + e.message);
     }
 });
-
-// Fenêtre "Sauvegarde et export"
-const fenetreDonnees = document.getElementById("fenetre-donnees");
-document.getElementById("btn-ouvrir-donnees").addEventListener("click", function () {
-    afficherInfoStockage();
-    ouvrirFenetre(fenetreDonnees);
-});
-document.getElementById("btn-fermer-donnees").addEventListener("click", () => fermerFenetre(fenetreDonnees));
 
 // =====================================================================
 // 11. Navigation entre les jours
