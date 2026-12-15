@@ -2558,3 +2558,148 @@ h1 .groupe-nav.droite {
     font-size: 11px;
     text-align: center;
 }
+
+/* =====================================================================
+   Version 7 : pièces, part jetée, photos des plats, tri des plats
+   ===================================================================== */
+.ligne-pieces {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #fef9c3, #fef3c7);
+}
+
+.ligne-pieces label {
+    margin: 0 !important;
+    font-size: 13px !important;
+    font-weight: 800;
+    color: #854d0e !important;
+}
+
+.stepper {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.stepper button {
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 9px;
+    background-color: #ffffff;
+    color: #854d0e;
+    font-size: 20px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.fenetre-contenu .stepper button {
+    padding: 0;
+    background-color: #ffffff;
+    color: #854d0e;
+}
+
+.stepper input,
+#formulaire-article .stepper input {
+    width: 58px;
+    padding: 6px 4px;
+    font-size: 17px;
+    font-weight: 800;
+    text-align: center;
+    border: 1.5px solid #fde68a;
+    border-radius: 9px;
+    background-color: #ffffff;
+}
+
+.info-pieces {
+    font-size: 12px;
+    font-weight: 600;
+    color: #854d0e;
+}
+
+/* Choix de l'unité (fiche produit et panier) */
+.choix-unite {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 12px;
+    background-color: #f1f5f9;
+}
+
+.choix-unite .mode {
+    flex: 1;
+    padding: 8px 4px;
+    font-size: 13px;
+    font-weight: 700;
+    border: none;
+    border-radius: 9px;
+    background: none;
+    color: var(--gris);
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.choix-unite .mode.actif {
+    background-color: #ffffff;
+    color: var(--texte);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+.choix-unite.petit {
+    margin-bottom: 6px;
+}
+
+.choix-unite.petit .mode {
+    padding: 6px 2px;
+    font-size: 12px;
+}
+
+.fenetre-contenu .choix-mode .mode {
+    padding: 9px 4px;
+    font-size: 13px;
+}
+
+/* Produits proposés quand on crée un produit qui existe peut-être déjà */
+#produit-existants {
+    z-index: 20;
+}
+
+.fiche-article .grille-2 label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #334155;
+}
+
+/* Ingrédients comptés à la pièce */
+.liste-ingredients .ligne-ingredient input.champ-pc {
+    width: 52px;
+    flex: 0 0 52px;
+    border-color: #fde68a;
+    background-color: #fffbeb;
+}
+
+/* Plats : photos et critère de tri */
+.btn-photos-plat {
+    align-self: flex-start;
+    padding: 8px 12px;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--violet);
+    background-color: #f5f3ff;
+    border: 1.5px dashed #c4b5fd;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+.critere-tri {
+    color: var(--violet) !important;
+    font-weight: 700;
+}
+
+#tri-plats {
+    margin: 0;
+}

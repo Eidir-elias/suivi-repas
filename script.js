@@ -133,6 +133,15 @@ function photosDe(r) {
     return r.photoIds;
 }
 
+// Façon de compter un produit : "poids" (riz), "piece" (canette 330 g), "piece-pesee" (banane)
+function uniteDe(p) {
+    return (p && p.unite) || "poids";
+}
+
+function estAlaPiece(p) {
+    return uniteDe(p) !== "poids";
+}
+
 function nouveauRepas(nom) {
     return { nom: nom, articles: [], photoIds: [], note: "", recette: "" };
 }
@@ -601,12 +610,44 @@ function changerAvecAnimation(id, valeur) {
 // null = on ajoute un nouvel article ; { repas: m, article: i } = on modifie celui-là
 let articleEnModification = null;
 let codeArticle = null; // code-barres de l'article en cours (scan ou suggestion)
+let produitFormulaire = null; // produit reconnu dans le formulaire (pour les pièces)
+
+const ligneFormPieces = document.getElementById("ligne-pieces");
+const champPieces = document.getElementById("pieces");
+
+// Affiche la ligne "Pièces" si le produit se compte à la pièce
+function majPiecesFormulaire(remplirGrammes) {
+    const p = produitFormulaire;
+    if (!estAlaPiece(p)) {
+        ligneFormPieces.classList.add("cache");
+        return;
+    }
+    ligneFormPieces.classList.remove("cache");
+    const poids = p.poidsPiece || 0;
+    document.getElementById("info-pieces").textContent = poids
+        ? `× ${poids} g` + (uniteDe(p) === "piece-pesee" ? " (modifie les grammes si tu as pesé)" : "")
+        : "poids d'une pièce inconnu";
+    if (remplirGrammes && poids) {
+        inputGrammes.value = Math.round((parseFloat(champPieces.value) || 0) * poids * 10) / 10;
+    }
+}
+
+function changerPieces(delta) {
+    champPieces.value = Math.max(0, (parseFloat(champPieces.value) || 0) + delta);
+    majPiecesFormulaire(true);
+}
+document.getElementById("btn-pieces-moins").addEventListener("click", () => changerPieces(-1));
+document.getElementById("btn-pieces-plus").addEventListener("click", () => changerPieces(1));
+champPieces.addEventListener("input", () => majPiecesFormulaire(true));
 
 function viderFormulaire() {
     for (const input of tousLesInputs) {
         input.value = "";
     }
     codeArticle = null;
+    produitFormulaire = null;
+    champPieces.value = 1;
+    ligneFormPieces.classList.add("cache");
     effacerErreurs();
     mettreAJourBoutonEffacer();
     messageProduit.classList.add("cache");
@@ -700,6 +741,9 @@ function lireFormulaire() {
     if (codeArticle) {
         article.code = codeArticle;
     }
+    if (estAlaPiece(produitFormulaire)) {
+        article.pieces = parseFloat(champPieces.value) || 0;
+    }
     return article;
 }
 
@@ -781,9 +825,50 @@ const champsFiche = {
 };
 let ficheOuverte = null; // { repas: m, article: i }
 
+const ficheLignePieces = document.getElementById("fiche-ligne-pieces");
+const ficheChampPieces = document.getElementById("fiche-pieces");
+
+function produitDeLaFiche() {
+    const a = repas[ficheOuverte.repas].articles[ficheOuverte.article];
+    return trouverProduit(a.code, a.nom);
+}
+
+function majPiecesFiche(remplirGrammes) {
+    const a = repas[ficheOuverte.repas].articles[ficheOuverte.article];
+    const p = produitDeLaFiche();
+    const aPieces = a.pieces !== undefined || estAlaPiece(p);
+    ficheLignePieces.classList.toggle("cache", !aPieces);
+    if (!aPieces) {
+        return;
+    }
+    const poids = (p && p.poidsPiece) || 0;
+    document.getElementById("fiche-info-pieces").textContent = poids ? `× ${poids} g` : "";
+    if (remplirGrammes && poids) {
+        champsFiche.grammes.value = Math.round((parseFloat(ficheChampPieces.value) || 0) * poids * 10) / 10;
+    }
+}
+
+document.getElementById("fiche-pieces-moins").addEventListener("click", function () {
+    ficheChampPieces.value = Math.max(0, (parseFloat(ficheChampPieces.value) || 0) - 1);
+    majPiecesFiche(true);
+    majCalculFiche();
+});
+document.getElementById("fiche-pieces-plus").addEventListener("click", function () {
+    ficheChampPieces.value = (parseFloat(ficheChampPieces.value) || 0) + 1;
+    majPiecesFiche(true);
+    majCalculFiche();
+});
+ficheChampPieces.addEventListener("input", function () {
+    majPiecesFiche(true);
+    majCalculFiche();
+});
+
 function ouvrirFiche(m, i) {
     const a = repas[m].articles[i];
     ficheOuverte = { repas: m, article: i };
+    const pFiche = trouverProduit(a.code, a.nom);
+    ficheChampPieces.value = a.pieces !== undefined ? a.pieces
+        : (pFiche && pFiche.poidsPiece ? Math.round((a.grammes / pFiche.poidsPiece) * 10) / 10 : 1);
     document.getElementById("fiche-repas").textContent = repas[m].nom + (a.code ? " · ▦ " + a.code : "");
     champsFiche.nom.value = a.nom;
     champsFiche.grammes.value = a.grammes;
@@ -793,6 +878,8 @@ function ouvrirFiche(m, i) {
     for (const champ of Object.values(champsFiche)) {
         champ.classList.remove("erreur");
     }
+    ficheOuverte.piecesInit = parseFloat(ficheChampPieces.value) || 0;
+    majPiecesFiche(false);
     majCalculFiche();
     ouvrirFenetre(fenetreFiche);
 }
@@ -811,8 +898,10 @@ function majCalculFiche() {
     document.getElementById("fiche-prot").textContent = ((g * pr) / 100).toFixed(1);
     document.getElementById("fiche-prix").textContent = ((g * px) / 1000).toFixed(2);
 
+    const piecesAffichees = !ficheLignePieces.classList.contains("cache");
     const change = champsFiche.nom.value.trim() !== a.nom
-        || g !== a.grammes || k !== a.kcal100 || pr !== a.prot100 || px !== (a.prixKg || 0);
+        || g !== a.grammes || k !== a.kcal100 || pr !== a.prot100 || px !== (a.prixKg || 0)
+        || (piecesAffichees && (parseFloat(ficheChampPieces.value) || 0) !== ficheOuverte.piecesInit);
     btnFicheConfirmer.disabled = !change;
 }
 
@@ -853,6 +942,9 @@ btnFicheConfirmer.addEventListener("click", async function () {
 
     await rendreAuStock(ancien);
     const article = { ...ancien, nom, grammes, kcal100, prot100, prixKg };
+    if (!ficheLignePieces.classList.contains("cache")) {
+        article.pieces = parseFloat(ficheChampPieces.value) || 0;
+    }
     delete article.deduit;
     delete article.deduitDe;
     repas[m].articles[i] = article;
@@ -1019,6 +1111,14 @@ async function changerChrono(action) {
         r.chrono = null;
     }
     await sauvegarder();
+    // Repas fait à partir d'un plat : on retient son temps de cuisine
+    if (action === "terminer" && r.platId !== undefined && r.platId !== null) {
+        const plat = plats.find((x) => x.id === r.platId);
+        if (plat) {
+            plat.dernierTemps = tempsChrono(r);
+            await ecrirePlatBDD(plat);
+        }
+    }
     majChronoFiche();
     afficher();
 }
@@ -1138,17 +1238,24 @@ function afficherSuggestions() {
 function choisirSuggestion(v) {
     effacerErreurs();
     codeArticle = v.code || null;
+    produitFormulaire = v;
     inputAliment.value = v.nom;
     inputCalories.value = v.kcal100 ?? "";
     inputProteines.value = v.prot100 ?? "";
     inputPrixKg.value = v.prixKg ? v.prixKg : "";
     mettreAJourBoutonEffacer();
     cacherSuggestions();
-    inputGrammes.focus(); // les grammes restent à remplir
+    champPieces.value = 1;
+    majPiecesFormulaire(true);
+    if (!estAlaPiece(v) || uniteDe(v) === "piece-pesee" || !v.poidsPiece) {
+        inputGrammes.focus(); // les grammes restent à remplir (ou à corriger après la pesée)
+    }
 }
 
 inputAliment.addEventListener("input", function () {
     codeArticle = null; // le nom a été changé à la main
+    produitFormulaire = trouverProduit(null, inputAliment.value);
+    majPiecesFormulaire(true);
     afficherSuggestions();
 });
 inputAliment.addEventListener("focus", afficherSuggestions);
@@ -1498,12 +1605,28 @@ const champsProduit = {
 };
 let produitOuvert = null;   // le produit affiché (ou un nouveau, pas encore enregistré)
 let codeFicheProduit = null;
+let uniteFicheProduit = "poids";
+let photoEnAttente = null;     // photo prise avant d'avoir enregistré un nouveau produit
+let apresCreationProduit = null; // ce qu'on fait après avoir créé un produit (ex : l'ajouter au stock)
+const champPoidsPiece = document.getElementById("produit-poids-piece");
+const champDechet = document.getElementById("produit-dechet");
+const boiteExistants = document.getElementById("produit-existants");
 
-function ouvrirFicheProduit(id) {
+function ouvrirFicheProduit(id, apres = null) {
+    apresCreationProduit = apres;
     produitOuvert = id === null
         ? { nom: "", code: null, kcal100: "", prot100: "", prixKg: "", photoId: null, nouveau: true }
         : produitParId(id);
     codeFicheProduit = produitOuvert.code;
+    uniteFicheProduit = uniteDe(produitOuvert);
+    champPoidsPiece.value = produitOuvert.poidsPiece || "";
+    champDechet.value = produitOuvert.dechet || "";
+    if (photoEnAttente) {
+        URL.revokeObjectURL(photoEnAttente.url);
+        photoEnAttente = null;
+    }
+    cacherBoite(boiteExistants);
+    majUniteProduit();
     champsProduit.nom.value = produitOuvert.nom;
     champsProduit.kcal100.value = produitOuvert.kcal100;
     champsProduit.prot100.value = produitOuvert.prot100;
@@ -1537,7 +1660,11 @@ function majPhotoProduit() {
     }
     const img = document.getElementById("produit-photo");
     const sansPhoto = document.getElementById("produit-sans-photo");
-    if (produitOuvert.photoId) {
+    if (photoEnAttente) {
+        img.src = photoEnAttente.url;
+        img.classList.remove("cache");
+        sansPhoto.classList.add("cache");
+    } else if (produitOuvert.photoId) {
         chargerImage(img, produitOuvert.photoId);
         img.classList.remove("cache");
         sansPhoto.classList.add("cache");
@@ -1553,8 +1680,65 @@ function majBoutonProduit() {
         || String(champsProduit.kcal100.value) !== String(p.kcal100)
         || String(champsProduit.prot100.value) !== String(p.prot100)
         || (parseFloat(champsProduit.prixKg.value) || 0) !== (parseFloat(p.prixKg) || 0)
-        || codeFicheProduit !== p.code;
+        || codeFicheProduit !== p.code
+        || uniteFicheProduit !== uniteDe(p)
+        || (parseFloat(champPoidsPiece.value) || 0) !== (p.poidsPiece || 0)
+        || (parseFloat(champDechet.value) || 0) !== (p.dechet || 0)
+        || Boolean(photoEnAttente);
     btnProduitConfirmer.disabled = !change;
+}
+
+// Les 3 façons de compter : on montre les bonnes cases
+function majUniteProduit() {
+    for (const bouton of document.querySelectorAll("#produit-unite [data-unite]")) {
+        bouton.classList.toggle("actif", bouton.dataset.unite === uniteFicheProduit);
+    }
+    document.getElementById("bloc-poids-piece").classList.toggle("cache", uniteFicheProduit === "poids");
+    document.getElementById("bloc-dechet").classList.toggle("cache", uniteFicheProduit !== "poids");
+}
+
+for (const bouton of document.querySelectorAll("#produit-unite [data-unite]")) {
+    bouton.addEventListener("click", function () {
+        uniteFicheProduit = bouton.dataset.unite;
+        majUniteProduit();
+        majBoutonProduit();
+    });
+}
+champPoidsPiece.addEventListener("input", majBoutonProduit);
+champDechet.addEventListener("input", majBoutonProduit);
+
+// Nouveau produit : si le nom ressemble à un produit existant, on le propose
+champsProduit.nom.addEventListener("input", function () {
+    if (!produitOuvert || !produitOuvert.nouveau) {
+        return;
+    }
+    const proches = chercherProduits(champsProduit.nom.value, false).slice(0, 3);
+    remplirSuggestions(boiteExistants, proches, function (existant) {
+        cacherBoite(boiteExistants);
+        utiliserProduitExistant(existant);
+    });
+    if (proches.length) {
+        const titre = document.createElement("p");
+        titre.className = "suggestion-vide";
+        titre.textContent = "Déjà dans tes produits — c'est l'un d'eux ?";
+        boiteExistants.prepend(titre);
+    }
+});
+champsProduit.nom.addEventListener("blur", () => cacherPlusTard(champsProduit.nom, boiteExistants));
+
+// On abandonne la création et on utilise le produit existant
+function utiliserProduitExistant(existant) {
+    const apres = apresCreationProduit;
+    if (photoEnAttente) {
+        URL.revokeObjectURL(photoEnAttente.url);
+        photoEnAttente = null;
+    }
+    fermerFenetre(fenetreProduit);
+    if (apres) {
+        apres(existant, true);
+    } else {
+        ouvrirFicheProduit(existant.id);
+    }
 }
 
 for (const champ of Object.values(champsProduit)) {
@@ -1568,10 +1752,18 @@ function messageFicheProduit(texte, type) {
 }
 
 document.getElementById("btn-fermer-produit").addEventListener("click", () => fermerFenetre(fenetreProduit));
+actionsFermeture.set(fenetreProduit, function () {
+    if (photoEnAttente) {
+        URL.revokeObjectURL(photoEnAttente.url);
+        photoEnAttente = null;
+    }
+    cacherBoite(boiteExistants);
+});
 
 document.getElementById("produit-photo-zone").addEventListener("click", function () {
     if (produitOuvert.nouveau) {
-        messageFicheProduit("Enregistre d'abord le produit (✓ Confirmer), puis ajoute sa photo.", "erreur-produit");
+        // Nouveau produit : la photo est gardée de côté jusqu'à "Confirmer"
+        prendrePhoto({ type: "nouveau-produit" }, "camera");
         return;
     }
     const cible = { type: "produit", id: produitOuvert.id };
@@ -1591,6 +1783,11 @@ document.getElementById("btn-produit-scanner").addEventListener("click", functio
             return;
         }
         const autre = produits.find((x) => x.code === r.code && x !== produitOuvert);
+        if (autre && produitOuvert.nouveau) {
+            afficherToast(`Déjà dans tes produits : ${autre.nom}`);
+            utiliserProduitExistant(autre);
+            return;
+        }
         if (autre) {
             messageFicheProduit(`Ce code-barres est déjà celui de « ${autre.nom} ». Utilise « Fusionner ».`, "erreur-produit");
             return;
@@ -1633,25 +1830,57 @@ btnProduitConfirmer.addEventListener("click", async function () {
         return;
     }
 
+    const poidsPiece = parseFloat(champPoidsPiece.value) || 0;
+    if (uniteFicheProduit !== "poids" && poidsPiece <= 0) {
+        champPoidsPiece.classList.add("erreur");
+        messageFicheProduit("Indique le poids d'une pièce (ex : œuf 55 g, canette 330 g).", "erreur-produit");
+        return;
+    }
+    champPoidsPiece.classList.remove("erreur");
+
     // Les anciens repas ne changent pas : seuls les prochains ajouts utilisent ces valeurs
+    const etaitNouveau = Boolean(p.nouveau);
+    const ancienneUnite = uniteDe(p);
     p.nom = nom;
     p.kcal100 = kcal100;
     p.prot100 = prot100;
     p.prixKg = prixKg;
     p.code = codeFicheProduit;
+    p.unite = uniteFicheProduit;
+    p.poidsPiece = uniteFicheProduit === "poids" ? (p.poidsPiece || null) : poidsPiece;
+    p.dechet = uniteFicheProduit === "poids" ? Math.min(90, Math.max(0, parseFloat(champDechet.value) || 0)) : 0;
     p.maj = formaterDate(new Date());
+    convertirStock(p, ancienneUnite);
     if (p.nouveau) {
         delete p.nouveau;
         produits.push(p);
     }
+    if (photoEnAttente) {
+        if (p.photoId) {
+            await supprimerPhotoBDD(p.photoId);
+            oublierUrl(p.photoId);
+        }
+        p.photoId = await ajouterPhotoBDD(photoEnAttente.blob);
+        URL.revokeObjectURL(photoEnAttente.url);
+        photoEnAttente = null;
+    }
     await sauverProduit(p);
     afficherListeProduits();
+    const apres = apresCreationProduit;
     fermerFenetre(fenetreProduit);
+    if (etaitNouveau && apres) {
+        apres(p, false);
+    }
 });
 
 document.getElementById("btn-produit-ajouter-repas").addEventListener("click", function () {
     const p = produitOuvert;
-    ouvrirAjoutIngredients(p.nom, [{ ...p, grammes: 100 }], "");
+    const grammes = estAlaPiece(p) && p.poidsPiece ? p.poidsPiece : 100;
+    const ingredient = { ...p, grammes: grammes };
+    if (estAlaPiece(p)) {
+        ingredient.pieces = 1;
+    }
+    ouvrirAjoutIngredients(p.nom, [ingredient], "");
 });
 
 document.getElementById("btn-produit-supprimer").addEventListener("click", async function () {
@@ -1736,6 +1965,11 @@ function valeursActuelles(ingredient) {
     if (code) {
         v.code = code;
     }
+    if (ingredient.pieces !== undefined) {
+        v.pieces = ingredient.pieces;
+    } else if (estAlaPiece(p) && p.poidsPiece) {
+        v.pieces = Math.round((ingredient.grammes / p.poidsPiece) * 10) / 10;
+    }
     return v;
 }
 
@@ -1768,26 +2002,74 @@ function afficherListePlats() {
         liste.appendChild(vide);
         return;
     }
-    const tries = plats.slice().sort((a, b) => simplifier(a.nom).localeCompare(simplifier(b.nom), "fr"));
-    for (const plat of tries) {
+    const tri = document.getElementById("tri-plats").value;
+    const infos = plats.map(function (plat) {
+        const ings = plat.ingredients.map(valeursActuelles);
+        let kcal = 0;
+        let prot = 0;
+        let prix = 0;
+        let grammes = 0;
+        for (const a of ings) {
+            kcal += (a.grammes * (a.kcal100 || 0)) / 100;
+            prot += (a.grammes * (a.prot100 || 0)) / 100;
+            prix += (a.grammes * (a.prixKg || 0)) / 1000;
+            grammes += a.grammes;
+        }
+        return {
+            plat, kcal, prot, prix, grammes,
+            nb: ings.length,
+            temps: plat.dernierTemps || null,
+            densite: grammes > 0 ? (kcal / grammes) * 100 : 0,
+            meilleur: kcal > 0 ? (prot / kcal) * 100 : 0
+        };
+    });
+
+    // Critère de tri, et ce qu'on affiche en plus sur chaque ligne
+    const criteres = {
+        nom: { ordre: (a, b) => simplifier(a.plat.nom).localeCompare(simplifier(b.plat.nom), "fr") },
+        meilleur: { ordre: (a, b) => b.meilleur - a.meilleur, texte: (x) => `🏆 ${x.meilleur.toFixed(1)} g prot / 100 kcal` },
+        kcal: { ordre: (a, b) => a.kcal - b.kcal },
+        prot: { ordre: (a, b) => b.prot - a.prot },
+        prix: { ordre: (a, b) => a.prix - b.prix },
+        temps: {
+            ordre: (a, b) => (a.temps ?? Infinity) - (b.temps ?? Infinity),
+            texte: (x) => (x.temps ? `⏱ ${dureeLisible(x.temps)}` : "⏱ pas encore chronométré")
+        },
+        grammes: { ordre: (a, b) => a.grammes - b.grammes, texte: (x) => `⚖️ ${Math.round(x.grammes)} g` },
+        densite: { ordre: (a, b) => a.densite - b.densite, texte: (x) => `🪶 ${x.densite.toFixed(0)} kcal / 100 g` },
+        nb: { ordre: (a, b) => a.nb - b.nb }
+    };
+    const critere = criteres[tri] || criteres.nom;
+    infos.sort(critere.ordre);
+
+    infos.forEach(function (x, rang) {
+        const plat = x.plat;
         const ligne = document.createElement("button");
         ligne.type = "button";
         ligne.className = "ligne-produit";
         const vignette = document.createElement("span");
         vignette.className = "vignette";
-        vignette.textContent = "🍲";
+        vignette.textContent = tri !== "nom" && rang < 3 ? ["🥇", "🥈", "🥉"][rang] : "🍲";
         const texte = document.createElement("span");
         texte.className = "texte-produit";
         const nom = document.createElement("strong");
-        nom.textContent = plat.nom + (plat.recette ? " 📖" : "");
+        nom.textContent = plat.nom + (plat.recette ? " 📖" : "") + (plat.photoIds && plat.photoIds.length ? " 🖼️" : "");
         const details = document.createElement("small");
-        details.textContent = `${plat.ingredients.length} ingrédient(s) · ` + totaux(plat.ingredients.map(valeursActuelles));
+        details.textContent = `${x.nb} ingrédient(s) · ${x.kcal.toFixed(0)} kcal · ${x.prot.toFixed(1)} g prot · ${x.prix.toFixed(2)} €`;
         texte.append(nom, details);
+        if (critere.texte) {
+            const plus = document.createElement("small");
+            plus.className = "critere-tri";
+            plus.textContent = critere.texte(x);
+            texte.appendChild(plus);
+        }
         ligne.append(vignette, texte);
         ligne.addEventListener("click", () => ouvrirEditeurPlat(plat.id));
         liste.appendChild(ligne);
-    }
+    });
 }
+
+document.getElementById("tri-plats").addEventListener("change", afficherListePlats);
 
 document.getElementById("btn-fermer-plats").addEventListener("click", () => fermerFenetre(fenetrePlats));
 document.getElementById("btn-nouveau-plat").addEventListener("click", () => ouvrirEditeurPlat(null));
@@ -1806,8 +2088,14 @@ function ouvrirEditeurPlat(id, modele) {
         id: id,
         nom: source ? source.nom : "",
         recette: source ? (source.recette || "") : "",
-        ingredients: source ? source.ingredients.map((i) => ({ ...i })) : []
+        ingredients: source ? source.ingredients.map((i) => ({ ...i })) : [],
+        photoIds: source && source.photoIds ? source.photoIds.slice() : [],
+        dernierTemps: source ? source.dernierTemps || null : null,
+        photosAjoutees: [],   // prises pendant cette modification
+        photosRetirees: [],   // à supprimer seulement si on enregistre
+        enregistre: false
     };
+    majBoutonPhotosPlat();
     champNomPlat.value = platEdite.nom;
     champNomPlat.classList.remove("erreur");
     champRecettePlat.value = platEdite.recette;
@@ -1837,7 +2125,32 @@ function ligneIngredient(conteneur, ingredient, quandChange, quandSupprime) {
         ingredient.grammes = parseFloat(champ.value) || 0;
         quandChange();
     });
-    ligne.append(nom, champ, unite);
+    // Produit compté à la pièce : on peut aussi changer le nombre de pièces
+    const produitIng = trouverProduit(ingredient.code, ingredient.nom);
+    if (estAlaPiece(produitIng) && produitIng.poidsPiece) {
+        if (ingredient.pieces === undefined) {
+            ingredient.pieces = Math.round((ingredient.grammes / produitIng.poidsPiece) * 10) / 10;
+        }
+        const champPc = document.createElement("input");
+        champPc.type = "number";
+        champPc.inputMode = "decimal";
+        champPc.step = "any";
+        champPc.min = "0";
+        champPc.className = "champ-pc";
+        champPc.value = ingredient.pieces;
+        const unitePc = document.createElement("span");
+        unitePc.className = "unite";
+        unitePc.textContent = "pc";
+        champPc.addEventListener("input", function () {
+            ingredient.pieces = parseFloat(champPc.value) || 0;
+            ingredient.grammes = Math.round(ingredient.pieces * produitIng.poidsPiece * 10) / 10;
+            champ.value = ingredient.grammes;
+            quandChange();
+        });
+        ligne.append(nom, champPc, unitePc, champ, unite);
+    } else {
+        ligne.append(nom, champ, unite);
+    }
     if (quandSupprime) {
         const suppr = document.createElement("button");
         suppr.type = "button";
@@ -1903,6 +2216,30 @@ function cacherBoite(boite) {
     boite.innerHTML = "";
 }
 
+function majBoutonPhotosPlat() {
+    const n = platEdite ? platEdite.photoIds.length : 0;
+    document.getElementById("btn-plat-photos").textContent = n === 0 ? "📷 Ajouter une photo" : `🖼️ Voir les photos (${n})`;
+}
+
+document.getElementById("btn-plat-photos").addEventListener("click", function () {
+    const cible = { type: "plat" };
+    if (platEdite.photoIds.length > 0) {
+        ouvrirGalerie(cible);
+    } else {
+        prendrePhoto(cible, "camera");
+    }
+});
+
+// Fermer l'éditeur sans enregistrer : on jette les photos prises entre-temps
+actionsFermeture.set(fenetrePlat, function () {
+    if (platEdite && !platEdite.enregistre) {
+        for (const id of platEdite.photosAjoutees) {
+            supprimerPhotoBDD(id);
+            oublierUrl(id);
+        }
+    }
+});
+
 async function enregistrerPlatEdite() {
     platEdite.nom = champNomPlat.value.trim();
     platEdite.recette = champRecettePlat.value.trim();
@@ -1922,7 +2259,9 @@ async function enregistrerPlatEdite() {
     const plat = {
         nom: platEdite.nom,
         recette: platEdite.recette,
-        ingredients: platEdite.ingredients.filter((i) => i.grammes > 0)
+        ingredients: platEdite.ingredients.filter((i) => i.grammes > 0),
+        photoIds: platEdite.photoIds.slice(),
+        dernierTemps: platEdite.dernierTemps
     };
     if (doublon) {
         plat.id = doublon.id;
@@ -1931,6 +2270,14 @@ async function enregistrerPlatEdite() {
     }
     plat.id = await ecrirePlatBDD(plat);
     platEdite.id = plat.id;
+    // Les photos retirées sont supprimées maintenant ; les nouvelles sont gardées
+    for (const idPhoto of platEdite.photosRetirees) {
+        await supprimerPhotoBDD(idPhoto);
+        oublierUrl(idPhoto);
+    }
+    platEdite.photosRetirees = [];
+    platEdite.photosAjoutees = [];
+    platEdite.enregistre = true;
     await chargerPlats();
     afficherListePlats();
     return true;
@@ -1947,13 +2294,20 @@ document.getElementById("btn-plat-utiliser").addEventListener("click", function 
         alert("Ajoute au moins un ingrédient.");
         return;
     }
-    ouvrirAjoutIngredients(champNomPlat.value.trim() || "Plat", platEdite.ingredients, champRecettePlat.value.trim());
+    ouvrirAjoutIngredients(champNomPlat.value.trim() || "Plat", platEdite.ingredients, champRecettePlat.value.trim(), platEdite.id);
 });
 
 document.getElementById("btn-plat-supprimer").addEventListener("click", async function () {
     if (platEdite.id === null || !confirm(`Supprimer le plat « ${platEdite.nom} » ?`)) {
         return;
     }
+    const platEnBase = plats.find((x) => x.id === platEdite.id);
+    const photos = new Set([...(platEnBase && platEnBase.photoIds ? platEnBase.photoIds : []), ...platEdite.photoIds]);
+    for (const idPhoto of photos) {
+        await supprimerPhotoBDD(idPhoto);
+        oublierUrl(idPhoto);
+    }
+    platEdite.photosAjoutees = [];
     await supprimerPlatBDD(platEdite.id);
     await chargerPlats();
     afficherListePlats();
@@ -1978,17 +2332,39 @@ async function enregistrerCommePlat(m) {
     if (existant && !confirm(`Un plat « ${existant.nom} » existe déjà. Le remplacer ?`)) {
         return;
     }
+    // Les photos du repas deviennent celles du plat (copiées : supprimer le repas ne les efface pas)
+    const photoIds = [];
+    for (const idPhoto of photosDe(r)) {
+        const photo = await lirePhotoBDD(idPhoto);
+        if (photo) {
+            photoIds.push(await ajouterPhotoBDD(photo.blob));
+        }
+    }
     const plat = {
         nom: nom.trim(),
         recette: r.recette || "",
-        ingredients: r.articles.map((a) => ({ ...a }))
+        ingredients: r.articles.map(function (a) {
+            const ing = { ...a };
+            delete ing.deduit;
+            delete ing.deduitDe;
+            delete ing.deduitMode;
+            return ing;
+        }),
+        photoIds: photoIds,
+        dernierTemps: tempsChrono(r) > 0 ? tempsChrono(r) : null
     };
     if (existant) {
         plat.id = existant.id;
+        for (const idPhoto of existant.photoIds || []) {
+            await supprimerPhotoBDD(idPhoto);
+        }
     }
-    await ecrirePlatBDD(plat);
+    const idPlat = await ecrirePlatBDD(plat);
+    r.platId = idPlat;
+    await sauvegarder();
     await chargerPlats();
-    alert(`✓ Plat « ${plat.nom} » enregistré (${plat.ingredients.length} ingrédients).`);
+    alert(`✓ Plat « ${plat.nom} » enregistré (${plat.ingredients.length} ingrédients`
+        + (photoIds.length ? `, ${photoIds.length} photo(s)` : "") + ").");
 }
 
 // =====================================================================
@@ -1997,8 +2373,8 @@ async function enregistrerCommePlat(m) {
 const fenetrePlatRepas = document.getElementById("fenetre-plat-repas");
 let ajoutEnCours = null;
 
-function ouvrirAjoutIngredients(titre, ingredients, recette) {
-    ajoutEnCours = { titre: titre, recette: recette || "", ingredients: ingredients.map(valeursActuelles) };
+function ouvrirAjoutIngredients(titre, ingredients, recette, platId = null) {
+    ajoutEnCours = { titre: titre, recette: recette || "", platId: platId, ingredients: ingredients.map(valeursActuelles) };
     document.getElementById("pr-titre").textContent = "🍽 " + titre;
 
     const select = document.getElementById("pr-destination");
@@ -2055,6 +2431,9 @@ document.getElementById("btn-pr-valider").addEventListener("click", async functi
     }
     if (ajoutEnCours.recette && !repas[m].recette) {
         repas[m].recette = ajoutEnCours.recette;
+    }
+    if (ajoutEnCours.platId !== null) {
+        repas[m].platId = ajoutEnCours.platId; // pour retenir le temps de cuisine de ce plat
     }
     await sauvegarder();
     mettreAJourSelectRepas();
@@ -2210,12 +2589,44 @@ async function chargerDivers() {
     majBadges();
 }
 
+// Stock compté (en grammes ou en pièces), par opposition à "plein / presque fini / fini"
+function stockCompte(st) {
+    return Boolean(st) && (st.mode === "grammes" || st.mode === "pieces");
+}
+
+function seuilAuto(st) {
+    const vingtPourcent = Math.round((st.derniereQuantite || 0) * 0.2);
+    return st.mode === "pieces" ? Math.max(1, vingtPourcent) : vingtPourcent;
+}
+
 function seuilDe(p) {
     const st = p.stock;
     if (st.seuil !== null && st.seuil !== undefined && st.seuil !== "") {
         return st.seuil;
     }
-    return Math.round((st.derniereQuantite || 0) * 0.2);
+    return seuilAuto(st);
+}
+
+// Un produit change de façon d'être compté : on convertit son stock (g <-> pièces)
+function convertirStock(p, ancienneUnite) {
+    const st = p.stock;
+    if (!stockCompte(st) || !p.poidsPiece) {
+        if (st && st.mode === "grammes" && estAlaPiece(p) && !p.poidsPiece) {
+            st.mode = "pieces";
+        }
+        return;
+    }
+    if (estAlaPiece(p) && st.mode === "grammes") {
+        st.mode = "pieces";
+        st.quantite = Math.round(st.quantite / p.poidsPiece);
+        st.derniereQuantite = Math.round((st.derniereQuantite || 0) / p.poidsPiece);
+        st.seuil = null;
+    } else if (!estAlaPiece(p) && st.mode === "pieces") {
+        st.mode = "grammes";
+        st.quantite = Math.round(st.quantite * p.poidsPiece);
+        st.derniereQuantite = Math.round((st.derniereQuantite || 0) * p.poidsPiece);
+        st.seuil = null;
+    }
 }
 
 // "ok", "presque" ou "fini"
@@ -2241,6 +2652,10 @@ function texteQuantite(p) {
     if (st.mode === "etat") {
         return { plein: "Plein", presque: "Presque fini", fini: "Fini" }[st.etat];
     }
+    if (st.mode === "pieces") {
+        const n = Math.round(st.quantite * 10) / 10;
+        return n + (n >= 2 ? " pièces" : " pièce");
+    }
     return st.quantite >= 1000 ? (st.quantite / 1000).toFixed(2).replace(/\.?0+$/, "") + " kg" : Math.round(st.quantite) + " g";
 }
 
@@ -2250,15 +2665,21 @@ async function deduireDuStock(article, forcer = false) {
         return;
     }
     const p = trouverProduit(article.code, article.nom);
-    if (!p || !p.stock || p.stock.mode !== "grammes") {
+    if (!p || !stockCompte(p.stock)) {
         return; // pas suivi (repas dehors, huile…)
     }
-    const enleve = Math.min(article.grammes, Math.max(0, p.stock.quantite));
-    p.stock.quantite = Math.max(0, p.stock.quantite - article.grammes);
-    if (article.grammes > enleve) {
+    // En pièces : le nombre de pièces mangées (ou déduit des grammes)
+    const mange = p.stock.mode === "pieces"
+        ? (article.pieces !== undefined ? article.pieces
+            : Math.max(1, Math.round(article.grammes / (p.poidsPiece || article.grammes))))
+        : article.grammes;
+    const enleve = Math.min(mange, Math.max(0, p.stock.quantite));
+    p.stock.quantite = Math.max(0, p.stock.quantite - mange);
+    if (mange > enleve) {
         p.stock.aVerifier = true; // on a mangé plus que ce que le stock indiquait
     }
     article.deduit = enleve;
+    article.deduitMode = p.stock.mode;
     article.deduitDe = p.id;
     await sauverProduit(p);
     majBadges();
@@ -2270,12 +2691,13 @@ async function rendreAuStock(article) {
         return;
     }
     const p = produitParId(article.deduitDe) || trouverProduit(article.code, article.nom);
-    if (p && p.stock && p.stock.mode === "grammes") {
+    if (p && stockCompte(p.stock) && p.stock.mode === (article.deduitMode || "grammes")) {
         p.stock.quantite += article.deduit;
         await sauverProduit(p);
     }
     delete article.deduit;
     delete article.deduitDe;
+    delete article.deduitMode;
     majBadges();
 }
 
@@ -2322,7 +2744,7 @@ function ligneStock(conteneur, p) {
         chargerImage(img, p.photoId);
         vignette.appendChild(img);
     } else {
-        vignette.textContent = p.stock.mode === "etat" ? "🫙" : "📦";
+        vignette.textContent = p.stock.mode === "etat" ? "🫙" : p.stock.mode === "pieces" ? "🔢" : "📦";
     }
 
     const texte = document.createElement("span");
@@ -2330,7 +2752,7 @@ function ligneStock(conteneur, p) {
     const nom = document.createElement("strong");
     nom.textContent = p.nom + (p.stock.aVerifier ? " ⚠️" : "");
     texte.appendChild(nom);
-    if (p.stock.mode === "grammes") {
+    if (stockCompte(p.stock)) {
         const jauge = document.createElement("span");
         jauge.className = "jauge petite";
         const rempli = document.createElement("span");
@@ -2393,9 +2815,22 @@ rechercheStock.addEventListener("input", function () {
     remplirSuggestions(boiteSuggestionsStock, nonSuivis, function (p) {
         rechercheStock.value = "";
         cacherBoite(boiteSuggestionsStock);
-        p.stock = { mode: "grammes", quantite: 0, derniereQuantite: 0, seuil: null };
-        ouvrirFicheStock(p.id, true);
+        mettreAuStock(p);
     });
+});
+
+// Commence à suivre un produit dans le stock (quantité à indiquer)
+function mettreAuStock(p) {
+    if (p.stock) {
+        ouvrirFicheStock(p.id);
+        return;
+    }
+    p.stock = { mode: estAlaPiece(p) ? "pieces" : "grammes", quantite: 0, derniereQuantite: 0, seuil: null };
+    ouvrirFicheStock(p.id, true);
+}
+
+document.getElementById("btn-stock-nouveau").addEventListener("click", function () {
+    ouvrirFicheProduit(null, (p) => mettreAuStock(p));
 });
 rechercheStock.addEventListener("blur", () => cacherPlusTard(rechercheStock, boiteSuggestionsStock));
 document.getElementById("btn-fermer-stock").addEventListener("click", () => fermerFenetre(fenetreStock));
@@ -2411,7 +2846,7 @@ function ouvrirFicheStock(id, nouveau = false) {
     const p = produitParId(id);
     ficheStock = { produit: p, brouillon: { ...p.stock }, nouveau: nouveau };
     document.getElementById("fs-nom").textContent = p.nom;
-    champQuantite.value = p.stock.mode === "grammes" ? Math.round(p.stock.quantite) : "";
+    champQuantite.value = stockCompte(p.stock) ? Math.round(p.stock.quantite * 10) / 10 : "";
     champSeuil.value = p.stock.seuil !== null && p.stock.seuil !== undefined ? p.stock.seuil : "";
     majFicheStock();
     ouvrirFenetre(fenetreFicheStock);
@@ -2424,27 +2859,38 @@ function majFicheStock() {
     const b = ficheStock.brouillon;
     const p = ficheStock.produit;
     document.getElementById("fs-mode-grammes").classList.toggle("actif", b.mode === "grammes");
+    document.getElementById("fs-mode-pieces").classList.toggle("actif", b.mode === "pieces");
     document.getElementById("fs-mode-etat").classList.toggle("actif", b.mode === "etat");
-    document.getElementById("fs-zone-grammes").classList.toggle("cache", b.mode !== "grammes");
+    document.getElementById("fs-zone-grammes").classList.toggle("cache", !stockCompte(b));
+    // Boutons rapides et unité selon le mode
+    const enPieces = b.mode === "pieces";
+    const unite = enPieces ? "pc" : "g";
+    document.getElementById("fs-unite").textContent = unite;
+    document.getElementById("fs-label-seuil").textContent = `⚠️ « Presque fini » en dessous de (${unite})`;
+    const deltas = enPieces ? [-5, -1, 1, 5] : [-100, -10, 10, 100];
+    document.querySelectorAll(".boutons-quantite [data-delta]").forEach(function (bouton, k) {
+        bouton.dataset.delta = deltas[k];
+        bouton.textContent = (deltas[k] > 0 ? "+" : "−") + Math.abs(deltas[k]);
+    });
     document.getElementById("fs-zone-etat").classList.toggle("cache", b.mode !== "etat");
     for (const bouton of document.querySelectorAll("#fs-zone-etat [data-etat]")) {
         bouton.classList.toggle("actif", b.etat === bouton.dataset.etat);
     }
-    if (b.mode === "grammes") {
+    if (stockCompte(b)) {
         const max = Math.max(b.derniereQuantite || 0, b.quantite || 0, 1);
         const pourcent = Math.min(100, ((b.quantite || 0) / max) * 100);
         const jauge = document.getElementById("fs-jauge");
         jauge.style.width = pourcent + "%";
-        const seuil = champSeuil.value !== "" ? parseFloat(champSeuil.value) : Math.round((b.derniereQuantite || 0) * 0.2);
+        const seuil = champSeuil.value !== "" ? parseFloat(champSeuil.value) : seuilAuto(b);
         jauge.className = "jauge-remplie" + ((b.quantite || 0) <= 0 ? " fini" : (b.quantite || 0) <= seuil ? " presque" : "");
-        champSeuil.placeholder = `auto : ${Math.round((b.derniereQuantite || 0) * 0.2)} g`;
-        document.getElementById("fs-info").textContent = (b.derniereQuantite ? `Dernier achat : ${b.derniereQuantite} g. ` : "")
+        champSeuil.placeholder = `auto : ${seuilAuto(b)} ${unite}`;
+        document.getElementById("fs-info").textContent = (b.derniereQuantite ? `Dernier achat : ${b.derniereQuantite} ${unite}. ` : "")
             + (p.stock.aVerifier ? "⚠️ Tu as mangé plus que ce qui restait : vérifie la quantité." : "");
     }
     const avant = p.stock;
     const change = ficheStock.nouveau
         || b.mode !== avant.mode
-        || (b.mode === "grammes" && (Math.round(b.quantite) !== Math.round(avant.quantite)
+        || (stockCompte(b) && (Math.round(b.quantite * 10) !== Math.round(avant.quantite * 10)
             || String(b.seuil ?? "") !== String(avant.seuil ?? "")))
         || (b.mode === "etat" && b.etat !== avant.etat);
     btnFsConfirmer.disabled = !change;
@@ -2457,6 +2903,21 @@ document.getElementById("fs-mode-grammes").addEventListener("click", function ()
         b.quantite = 0;
         champQuantite.value = 0;
     }
+    majFicheStock();
+});
+document.getElementById("fs-mode-pieces").addEventListener("click", function () {
+    const b = ficheStock.brouillon;
+    const p = ficheStock.produit;
+    if (b.mode === "grammes" && p.poidsPiece) {
+        b.quantite = Math.round((b.quantite || 0) / p.poidsPiece);
+        b.derniereQuantite = Math.round((b.derniereQuantite || 0) / p.poidsPiece);
+    } else if (typeof b.quantite !== "number") {
+        b.quantite = 0;
+    }
+    b.mode = "pieces";
+    b.seuil = null;
+    champSeuil.value = "";
+    champQuantite.value = b.quantite;
     majFicheStock();
 });
 document.getElementById("fs-mode-etat").addEventListener("click", function () {
@@ -2477,7 +2938,7 @@ for (const bouton of document.querySelectorAll(".boutons-quantite [data-delta]")
     bouton.addEventListener("click", function () {
         const b = ficheStock.brouillon;
         b.quantite = Math.max(0, (parseFloat(champQuantite.value) || 0) + parseFloat(bouton.dataset.delta));
-        champQuantite.value = Math.round(b.quantite);
+        champQuantite.value = Math.round(b.quantite * 10) / 10;
         majFicheStock();
     });
 }
@@ -2492,7 +2953,7 @@ champSeuil.addEventListener("input", function () {
 
 document.getElementById("btn-fs-jete").addEventListener("click", function () {
     const b = ficheStock.brouillon;
-    if (b.mode === "grammes") {
+    if (stockCompte(b)) {
         b.quantite = 0;
         champQuantite.value = 0;
     } else {
@@ -2504,9 +2965,9 @@ document.getElementById("btn-fs-jete").addEventListener("click", function () {
 btnFsConfirmer.addEventListener("click", async function () {
     const p = ficheStock.produit;
     const b = ficheStock.brouillon;
-    p.stock = b.mode === "grammes"
+    p.stock = stockCompte(b)
         ? {
-            mode: "grammes",
+            mode: b.mode,
             quantite: Math.max(0, b.quantite || 0),
             // une correction à la main sert aussi de référence pour la jauge
             derniereQuantite: Math.max(b.derniereQuantite || 0, ficheStock.nouveau ? b.quantite || 0 : 0),
@@ -2644,11 +3105,17 @@ function ajouterAuPanier(infos) {
     // Même produit déjà dans le panier : +1 paquet
     const deja = panier.find((x) => (infos.code && x.code === infos.code) || simplifier(x.nom) === simplifier(infos.nom));
     if (deja) {
-        deja.nb += 1;
-        deja.prix = deja.prixUnitaire ? Math.round(deja.prixUnitaire * deja.nb * 100) / 100 : deja.prix;
+        const enPieces = (deja.unite || "poids") !== "poids";
+        if (enPieces) {
+            deja.pieces = (deja.pieces || 0) + 1;
+        } else {
+            deja.nb += 1;
+        }
+        const quantite = enPieces ? deja.pieces : deja.nb;
+        deja.prix = deja.prixUnitaire ? Math.round(deja.prixUnitaire * quantite * 100) / 100 : deja.prix;
         sauverPanier();
         afficherCourses(deja);
-        afficherToast(`+1 ${deja.nom} (×${deja.nb})`);
+        afficherToast(`+1 ${deja.nom} (×${quantite})`);
         return;
     }
     const p = trouverProduit(infos.code, infos.nom);
@@ -2661,6 +3128,10 @@ function ajouterAuPanier(infos) {
         prot100: p ? p.prot100 : infos.prot100 ?? null,
         poidsPaquet: (p && p.poidsPaquet) || infos.poids || null,
         nb: 1,
+        unite: uniteDe(p),
+        pieces: 1,
+        poidsPiece: (p && p.poidsPiece) || null,
+        dechet: (p && p.dechet) || null,
         prix: null,
         prixUnitaire: null
     };
@@ -2748,6 +3219,17 @@ function champPanier(article, cle, libelle, unite, quandChange) {
     return bloc;
 }
 
+// Ce qu'un article du panier apporte : poids brut, poids mangeable, pièces
+function quantitesAchat(a) {
+    if ((a.unite || "poids") !== "poids") {
+        const pieces = a.pieces || 0;
+        return { pieces: pieces, brut: pieces * (a.poidsPiece || 0), mangeable: pieces * (a.poidsPiece || 0) };
+    }
+    const brut = (a.poidsPaquet || 0) * (a.nb || 0);
+    const part = Math.min(90, Math.max(0, a.dechet || 0));
+    return { pieces: 0, brut: brut, mangeable: brut * (1 - part / 100) };
+}
+
 function afficherCourses(articleAMettreEnAvant) {
     // --- Liste "À acheter" (d'après le stock)
     const listeAAcheter = document.getElementById("liste-a-acheter");
@@ -2807,15 +3289,41 @@ function afficherCourses(articleAMettreEnAvant) {
         const resume = document.createElement("p");
         resume.className = "resume-carte";
         const majResume = () => {
-            const total = (article.poidsPaquet || 0) * (article.nb || 0);
-            let texte = total > 0 ? `${total >= 1000 ? (total / 1000).toFixed(2) + " kg" : total + " g"}` : "poids inconnu (suivi plein / fini)";
-            if (article.prix > 0 && total > 0) {
-                texte += ` · ${(article.prix / (total / 1000)).toFixed(2)} €/kg`;
+            const q = quantitesAchat(article);
+            let texte;
+            if ((article.unite || "poids") !== "poids") {
+                texte = `${q.pieces || 0} pièce(s)` + (q.mangeable > 0 ? ` · ${Math.round(q.mangeable)} g` : " · poids d'une pièce à indiquer");
+            } else if (q.brut > 0) {
+                const g = (x) => (x >= 1000 ? (x / 1000).toFixed(2) + " kg" : Math.round(x) + " g");
+                texte = g(q.brut) + (article.dechet > 0 ? ` → ${g(q.mangeable)} mangeables (−${article.dechet} %)` : "");
+            } else {
+                texte = "poids inconnu (suivi plein / fini)";
+            }
+            if (article.prix > 0 && q.mangeable > 0) {
+                texte += ` · ${(article.prix / (q.mangeable / 1000)).toFixed(2)} €/kg`;
             }
             resume.textContent = texte;
             majTotalPanier();
             sauverPanier();
         };
+
+        // 3 façons de compter : au poids, à la pièce, à la pièce pesée
+        const choixUnite = document.createElement("div");
+        choixUnite.className = "choix-mode choix-unite petit";
+        for (const [cle, texte] of [["poids", "⚖️ Poids"], ["piece", "🔢 Pièce"], ["piece-pesee", "🍌 Pesée"]]) {
+            const bouton = document.createElement("button");
+            bouton.type = "button";
+            bouton.className = "mode" + ((article.unite || "poids") === cle ? " actif" : "");
+            bouton.textContent = texte;
+            bouton.addEventListener("click", function () {
+                article.unite = cle;
+                article.prixUnitaire = null;
+                sauverPanier();
+                afficherCourses();
+            });
+            choixUnite.appendChild(bouton);
+        }
+        carte.appendChild(choixUnite);
 
         const grille = document.createElement("div");
         grille.className = "grille-panier";
@@ -2824,23 +3332,36 @@ function afficherCourses(articleAMettreEnAvant) {
             champNom.classList.add("pleine-largeur");
             grille.appendChild(champNom);
         }
-        grille.appendChild(champPanier(article, "poidsPaquet", "Poids / paquet", "g", majResume));
-        grille.appendChild(champPanier(article, "nb", "Nombre", "×", function () {
-            if (article.prixUnitaire && article.nb > 0) {
-                article.prix = Math.round(article.prixUnitaire * article.nb * 100) / 100;
+        const enPieces = (article.unite || "poids") !== "poids";
+        const quantiteDe = () => (enPieces ? article.pieces : article.nb) || 0;
+        const majPrixDepuisQuantite = function () {
+            if (article.prixUnitaire && quantiteDe() > 0) {
+                article.prix = Math.round(article.prixUnitaire * quantiteDe() * 100) / 100;
                 const champPrix = carte.querySelector(".champ-prix input");
                 if (champPrix) {
                     champPrix.value = article.prix;
                 }
             }
             majResume();
-        }));
+        };
+        if (enPieces) {
+            grille.appendChild(champPanier(article, "pieces", "Pièces", "pc", majPrixDepuisQuantite));
+            grille.appendChild(champPanier(article, "poidsPiece", "Poids / pièce", "g", majResume));
+        } else {
+            grille.appendChild(champPanier(article, "poidsPaquet", "Poids / paquet", "g", majResume));
+            grille.appendChild(champPanier(article, "nb", "Nombre", "×", majPrixDepuisQuantite));
+        }
         const blocPrix = champPanier(article, "prix", "Prix payé", "€", function () {
-            article.prixUnitaire = article.prix && article.nb ? article.prix / article.nb : null;
+            article.prixUnitaire = article.prix && quantiteDe() ? article.prix / quantiteDe() : null;
             majResume();
         });
         blocPrix.classList.add("champ-prix");
         grille.appendChild(blocPrix);
+        if (!enPieces) {
+            const blocDechet = champPanier(article, "dechet", "Part jetée (épluchures)", "%", majResume);
+            blocDechet.classList.add("pleine-largeur", "champ-dechet");
+            grille.appendChild(blocDechet);
+        }
         carte.append(grille, resume);
         majResume();
         conteneur.appendChild(carte);
@@ -2890,7 +3411,8 @@ document.getElementById("btn-valider-courses").addEventListener("click", async f
     await activerStock();
     let total = 0;
     for (const a of panier) {
-        const grammes = (a.poidsPaquet || 0) * (a.nb || 0);
+        const q = quantitesAchat(a);
+        const unite = a.unite || "poids";
         let p = trouverProduit(a.code, a.nom);
         if (!p) {
             p = { nom: a.nom.trim(), code: a.code || null, kcal100: a.kcal100 ?? null, prot100: a.prot100 ?? null, prixKg: 0, photoId: null, maj: date };
@@ -2899,22 +3421,36 @@ document.getElementById("btn-valider-courses").addEventListener("click", async f
         if (a.code && !p.code) {
             p.code = a.code;
         }
-        if (a.poidsPaquet) {
-            p.poidsPaquet = a.poidsPaquet;
+        // Façon de compter, poids d'une pièce, part jetée : gardés dans le produit
+        const ancienneUnite = uniteDe(p);
+        p.unite = unite;
+        if (unite === "poids") {
+            if (a.poidsPaquet) {
+                p.poidsPaquet = a.poidsPaquet;
+            }
+            p.dechet = Math.min(90, Math.max(0, a.dechet || 0));
+        } else if (a.poidsPiece) {
+            p.poidsPiece = a.poidsPiece;
         }
-        if (a.prix > 0 && grammes > 0) {
-            p.prixKg = Math.round((a.prix / (grammes / 1000)) * 100) / 100;
+        convertirStock(p, ancienneUnite);
+        // Prix au kilo de la partie MANGEABLE (après épluchage)
+        if (a.prix > 0 && q.mangeable > 0) {
+            p.prixKg = Math.round((a.prix / (q.mangeable / 1000)) * 100) / 100;
             p.maj = date;
         }
-        // Ajout au stock
-        if (grammes > 0 && (!p.stock || p.stock.mode === "grammes")) {
+        // Ajout au stock : grammes mangeables, ou pièces
+        const ajout = unite === "poids" ? q.mangeable : q.pieces;
+        const mode = unite === "poids" ? "grammes" : "pieces";
+        if (ajout > 0 && (!p.stock || p.stock.mode === mode)) {
             const avant = p.stock ? Math.max(0, p.stock.quantite) : 0;
             p.stock = {
-                mode: "grammes",
-                quantite: avant + grammes,
-                derniereQuantite: avant + grammes,
+                mode: mode,
+                quantite: Math.round((avant + ajout) * 10) / 10,
+                derniereQuantite: Math.round((avant + ajout) * 10) / 10,
                 seuil: p.stock ? p.stock.seuil ?? null : null
             };
+        } else if (ajout > 0 && p.stock && p.stock.mode === "etat") {
+            p.stock = { mode: mode, quantite: ajout, derniereQuantite: ajout, seuil: null };
         } else {
             p.stock = { mode: "etat", etat: "plein" };
         }
@@ -2926,7 +3462,14 @@ document.getElementById("btn-valider-courses").addEventListener("click", async f
         date: date,
         nbArticles: panier.length,
         total: Math.round(total * 100) / 100,
-        articles: panier.map((a) => ({ nom: a.nom, grammes: (a.poidsPaquet || 0) * (a.nb || 0), prix: a.prix || 0 }))
+        articles: panier.map(function (a) {
+            const q = quantitesAchat(a);
+            const ligne = { nom: a.nom, grammes: Math.round(q.mangeable), prix: a.prix || 0 };
+            if ((a.unite || "poids") !== "poids") {
+                ligne.pieces = q.pieces;
+            }
+            return ligne;
+        })
     });
     await ecrireDiversBDD("historique-courses", historiqueCourses);
     const nb = panier.length;
@@ -2978,6 +3521,9 @@ function idsPhotosCible() {
     if (ciblePhoto.type === "repas") {
         return repas[ciblePhoto.m] ? photosDe(repas[ciblePhoto.m]) : [];
     }
+    if (ciblePhoto.type === "plat") {
+        return platEdite ? platEdite.photoIds : [];
+    }
     const p = produitParId(ciblePhoto.id);
     return p && p.photoId ? [p.photoId] : [];
 }
@@ -3002,8 +3548,24 @@ async function recevoirPhotos(fichiers) {
         return;
     }
     try {
+        // Nouveau produit pas encore enregistré : la photo attend le "Confirmer"
+        if (ciblePhoto.type === "nouveau-produit") {
+            const blob = await compresserPhoto(fichiers[0]);
+            if (photoEnAttente) {
+                URL.revokeObjectURL(photoEnAttente.url);
+            }
+            photoEnAttente = { blob: blob, url: URL.createObjectURL(blob) };
+            majPhotoProduit();
+            majBoutonProduit();
+            return;
+        }
         for (const fichier of fichiers) {
             const id = await ajouterPhotoBDD(await compresserPhoto(fichier));
+            if (ciblePhoto.type === "plat") {
+                platEdite.photoIds.push(id);
+                platEdite.photosAjoutees.push(id);
+                continue;
+            }
             if (ciblePhoto.type === "repas") {
                 photosDe(repas[ciblePhoto.m]).push(id);
             } else {
@@ -3021,6 +3583,8 @@ async function recevoirPhotos(fichiers) {
         if (ciblePhoto.type === "repas") {
             await sauvegarder();
             afficher();
+        } else if (ciblePhoto.type === "plat") {
+            majBoutonPhotosPlat();
         } else {
             majPhotoProduit();
             afficherListeProduits();
@@ -3079,6 +3643,14 @@ document.getElementById("btn-supprimer-photo").addEventListener("click", async f
     const ids = idsPhotosCible();
     const id = ids[indexGalerie];
     if (id === undefined || !confirm("Supprimer cette photo ?")) {
+        return;
+    }
+    if (ciblePhoto.type === "plat") {
+        // Pour un plat, la suppression n'est faite qu'à l'enregistrement du plat
+        ids.splice(indexGalerie, 1);
+        platEdite.photosRetirees.push(id);
+        majBoutonPhotosPlat();
+        majGalerie();
         return;
     }
     if (ciblePhoto.type === "repas") {
@@ -3247,6 +3819,9 @@ async function remplirFormulaireDepuisCode(code) {
     if (r.local && r.prixKg) {
         inputPrixKg.value = r.prixKg;
     }
+    produitFormulaire = r.local ? trouverProduit(r.code, r.nom) : null;
+    champPieces.value = 1;
+    majPiecesFormulaire(true);
     if (r.kcal100 === undefined || r.prot100 === undefined) {
         afficherMessageProduit("Produit trouvé, mais il manque des valeurs : complète à la main.", "erreur-produit");
     } else {
@@ -3547,15 +4122,30 @@ async function construireSauvegarde(periode, choix) {
         }
     }
 
+    const platsExport = choix.plats ? await lireTousPlatsBDD() : [];
+    if (coches.json.photos) {
+        platsExport.forEach((pl) => (pl.photoIds || []).forEach((id) => idsPhotos.add(id)));
+    } else {
+        platsExport.forEach((pl) => { pl.photoIds = []; });
+    }
+    // (les photos des plats sont ajoutées à la liste avant de lire les photos)
+    const photosPlats = [];
+    for (const photo of await lireToutesLesPhotos()) {
+        if (idsPhotos.has(photo.id) && !photosTexte.some((x) => x.id === photo.id)) {
+            photosPlats.push({ id: photo.id, image: await blobVersTexte(photo.blob) });
+        }
+    }
+    photosTexte.push(...photosPlats);
+
     const sauvegarde = {
         application: "suivi-repas",
-        version: 3,
+        version: 4,
         exporteLe: new Date().toISOString(),
         periode: periode,
         contenu: choix,
         jours: joursExport,
         produits: produitsExport,
-        plats: choix.plats ? await lireTousPlatsBDD() : [],
+        plats: platsExport,
         panier: choix.courses ? panier : [],
         historiqueCourses: choix.courses ? historiqueCourses : [],
         reglages: reglages,
@@ -3809,6 +4399,9 @@ inputImport.addEventListener("change", async function () {
         if (choix.repas && choix.photos) {
             sauvegarde.jours.forEach((j) => (j.repas || []).forEach((r) => photosDe(r).forEach((id) => photosVoulues.add(id))));
         }
+        if (choix.plats && coches.json.photos) {
+            (sauvegarde.plats || []).forEach((pl) => (pl.photoIds || []).forEach((id) => photosVoulues.add(id)));
+        }
         if (choix.produits && coches.json.photos) {
             prodFichier.forEach((x) => x.photoId && photosVoulues.add(x.photoId));
         }
@@ -3889,6 +4482,9 @@ inputImport.addEventListener("change", async function () {
             for (const sp of sauvegarde.plats || []) {
                 const existant = plats.find((x) => simplifier(x.nom) === simplifier(sp.nom));
                 const plat = { ...sp };
+                plat.photoIds = coches.json.photos
+                    ? (sp.photoIds || []).map(nouvelId).filter((id) => id !== null)
+                    : (existant && existant.photoIds ? existant.photoIds : []);
                 if (existant) {
                     plat.id = existant.id;
                 } else {

@@ -52,6 +52,16 @@
                 <button id="btn-scanner" type="button" class="btn-scan-icone" aria-label="Scanner un code-barres">▦</button>
             </div>
 
+            <div id="ligne-pieces" class="ligne-pieces cache">
+                <label for="pieces">Pièces</label>
+                <div class="stepper">
+                    <button id="btn-pieces-moins" type="button" aria-label="Une pièce de moins">−</button>
+                    <input id="pieces" type="number" inputmode="decimal" step="any" min="0" value="1">
+                    <button id="btn-pieces-plus" type="button" aria-label="Une pièce de plus">+</button>
+                </div>
+                <span id="info-pieces" class="info-pieces"></span>
+            </div>
+
             <div class="grille-2">
                 <div>
                     <label for="grammes">Grammes</label>
@@ -187,6 +197,15 @@
             <button id="btn-fermer-fiche" type="button" class="btn-fermer-fiche" aria-label="Fermer">✕</button>
             <p id="fiche-repas" class="fiche-repas"></p>
             <input id="fiche-nom" class="fiche-nom-input" type="text" placeholder="--" autocomplete="off">
+            <div id="fiche-ligne-pieces" class="ligne-pieces cache">
+                <label for="fiche-pieces">Pièces</label>
+                <div class="stepper">
+                    <button id="fiche-pieces-moins" type="button" aria-label="Une pièce de moins">−</button>
+                    <input id="fiche-pieces" type="number" inputmode="decimal" step="any" min="0">
+                    <button id="fiche-pieces-plus" type="button" aria-label="Une pièce de plus">+</button>
+                </div>
+                <span id="fiche-info-pieces" class="info-pieces"></span>
+            </div>
             <div class="grille-2">
                 <div>
                     <label for="fiche-grammes">Grammes</label>
@@ -311,11 +330,29 @@
                 <span id="produit-sans-photo">📷 Ajouter une photo</span>
             </button>
             <div class="ligne-aliment">
-                <input id="produit-nom" class="fiche-nom-input" type="text" placeholder="--" autocomplete="off">
+                <div class="champ-avec-effacer">
+                    <input id="produit-nom" class="fiche-nom-input" type="text" placeholder="--" autocomplete="off">
+                    <div id="produit-existants" class="suggestions cache"></div>
+                </div>
                 <button id="btn-produit-scanner" type="button" class="btn-scan-icone" aria-label="Scanner">▦</button>
             </div>
             <p id="produit-code" class="fiche-repas"></p>
             <p id="message-fiche-produit" class="message-produit cache"></p>
+            <div class="choix-mode choix-unite" id="produit-unite">
+                <button type="button" class="mode" data-unite="poids">⚖️ Au poids</button>
+                <button type="button" class="mode" data-unite="piece">🔢 Pièce</button>
+                <button type="button" class="mode" data-unite="piece-pesee">🍌 Pièce pesée</button>
+            </div>
+            <div class="grille-2">
+                <div id="bloc-poids-piece" class="cache">
+                    <label for="produit-poids-piece">Poids d'une pièce (g)</label>
+                    <input id="produit-poids-piece" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
+                </div>
+                <div id="bloc-dechet">
+                    <label for="produit-dechet">Part jetée (épluchures…) %</label>
+                    <input id="produit-dechet" type="number" inputmode="decimal" step="any" min="0" max="90" placeholder="--">
+                </div>
+            </div>
             <div class="grille-3">
                 <div>
                     <label for="produit-kcal100">Kcal / 100 g</label>
@@ -354,6 +391,17 @@
                 <button id="btn-fermer-plats" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
             </div>
             <button id="btn-nouveau-plat" type="button" class="btn-plein">＋ Nouveau plat</button>
+            <select id="tri-plats" class="select-periode" aria-label="Trier les plats">
+                <option value="nom">🔤 Ordre alphabétique</option>
+                <option value="meilleur">🏆 Protéines pour 100 kcal (meilleurs d'abord)</option>
+                <option value="kcal">🔥 Calories (moins → plus)</option>
+                <option value="prot">💪 Protéines (plus → moins)</option>
+                <option value="prix">💶 Prix (moins → plus)</option>
+                <option value="temps">⏱ Temps de cuisine (rapide → long)</option>
+                <option value="grammes">⚖️ Quantité totale (moins → plus)</option>
+                <option value="densite">🪶 Kcal pour 100 g (léger → lourd)</option>
+                <option value="nb">🧺 Nombre d'ingrédients (moins → plus)</option>
+            </select>
             <div id="liste-plats" class="liste-produits"></div>
         </section>
     </div>
@@ -366,6 +414,7 @@
                 <button id="btn-fermer-plat" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
             </div>
             <p id="plat-total" class="plat-total"></p>
+            <button id="btn-plat-photos" type="button" class="btn-photos-plat">📷 Ajouter une photo</button>
             <div id="plat-ingredients" class="liste-ingredients"></div>
             <label for="plat-recherche" class="fr-label">＋ Ajouter un ingrédient</label>
             <div class="champ-avec-effacer">
@@ -467,6 +516,7 @@
                 <input id="stock-recherche" class="champ-recherche" type="text" placeholder="🔍 Chercher ou ＋ ajouter un produit au stock…" autocomplete="off">
                 <div id="stock-suggestions" class="suggestions cache"></div>
             </div>
+            <button id="btn-stock-nouveau" type="button" class="btn-plein">＋ Nouveau produit dans le stock</button>
             <div id="liste-stock" class="liste-produits"></div>
             <div class="boutons-sauvegarde">
                 <button id="btn-stock-telecharger" type="button">⬇ Stock .txt</button>
@@ -481,7 +531,8 @@
             <button id="btn-fermer-fiche-stock" type="button" class="btn-fermer-fiche" aria-label="Fermer">✕</button>
             <h2 id="fs-nom" class="fiche-nom"></h2>
             <div class="choix-mode">
-                <button id="fs-mode-grammes" type="button" class="mode">⚖️ En grammes</button>
+                <button id="fs-mode-grammes" type="button" class="mode">⚖️ Grammes</button>
+                <button id="fs-mode-pieces" type="button" class="mode">🔢 Pièces</button>
                 <button id="fs-mode-etat" type="button" class="mode">🫙 Plein / fini</button>
             </div>
 
@@ -489,7 +540,7 @@
                 <div class="jauge"><div id="fs-jauge" class="jauge-remplie"></div></div>
                 <div class="ligne-quantite">
                     <input id="fs-quantite" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
-                    <span class="unite">g</span>
+                    <span id="fs-unite" class="unite">g</span>
                 </div>
                 <div class="boutons-quantite">
                     <button type="button" data-delta="-100">−100</button>
@@ -497,7 +548,7 @@
                     <button type="button" data-delta="10">+10</button>
                     <button type="button" data-delta="100">+100</button>
                 </div>
-                <label for="fs-seuil" class="fr-label">⚠️ « Presque fini » en dessous de (g)</label>
+                <label for="fs-seuil" id="fs-label-seuil" class="fr-label">⚠️ « Presque fini » en dessous de (g)</label>
                 <input id="fs-seuil" type="number" inputmode="decimal" step="any" min="0" placeholder="--">
                 <p id="fs-info" class="aide"></p>
             </div>
