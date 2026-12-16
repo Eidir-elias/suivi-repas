@@ -1348,7 +1348,7 @@ function analyserTexteClaude(texte) {
     return { blocs: blocs.filter((b) => b.articles.length > 0), ignorees: ignorees, recette: recette };
 }
 
-function ouvrirImportRepas() {
+function ouvrirImportRepas(repasChoisi = null) {
     selectRepasImport.innerHTML = "";
     const nouveau = document.createElement("option");
     nouveau.value = "nouveau";
@@ -1362,7 +1362,9 @@ function ouvrirImportRepas() {
     }
     // Si le dernier repas est vide, on le propose par défaut
     const dernier = repas.length - 1;
-    selectRepasImport.value = repas[dernier] && repas[dernier].articles.length === 0 ? String(dernier) : "nouveau";
+    selectRepasImport.value = repasChoisi !== null
+        ? String(repasChoisi)
+        : repas[dernier] && repas[dernier].articles.length === 0 ? String(dernier) : "nouveau";
     texteImportRepas.value = "";
     messageImportRepas.classList.add("cache");
     ouvrirFenetre(fenetreImportRepas);
@@ -1373,7 +1375,12 @@ function messageImport(texte, type) {
     messageImportRepas.className = "message-produit " + type;
 }
 
-document.getElementById("btn-ouvrir-import-repas").addEventListener("click", ouvrirImportRepas);
+// Le bouton est dans la fiche d'un repas : le texte de Claude ira dans CE repas
+document.getElementById("btn-fr-claude").addEventListener("click", function () {
+    const m = repasFiche;
+    fermerFenetre(fenetreRepas);
+    ouvrirImportRepas(m);
+});
 document.getElementById("btn-annuler-import-repas").addEventListener("click", () => fermerFenetre(fenetreImportRepas));
 document.getElementById("btn-fermer-import-repas").addEventListener("click", () => fermerFenetre(fenetreImportRepas));
 
@@ -2660,6 +2667,8 @@ function niveauStock(p) {
 
 const produitsSuivis = () => produits.filter((p) => p.stock);
 const produitsARacheter = () => produitsSuivis().filter((p) => niveauStock(p) !== "ok");
+// "Vu" : produit fini que tu as déjà remarqué -> rangé en bas, il reste dans la liste de courses
+const estVu = (p) => Boolean(p.stock && p.stock.vu) && niveauStock(p) !== "ok";
 
 function texteQuantite(p) {
     const st = p.stock;
@@ -2727,7 +2736,7 @@ function majBadges() {
     const badgePanier = document.getElementById("badge-panier");
     badgePanier.textContent = nbPanier;
     badgePanier.classList.toggle("cache", nbPanier === 0);
-    const nbBas = produitsARacheter().length;
+    const nbBas = produitsARacheter().filter((p) => !estVu(p)).length;
     const badgeStock = document.getElementById("badge-stock");
     badgeStock.textContent = nbBas;
     badgeStock.classList.toggle("cache", nbBas === 0);
@@ -2799,8 +2808,9 @@ function afficherStock() {
         return;
     }
 
-    const aRacheter = suivis.filter((p) => niveauStock(p) !== "ok");
+    const aRacheter = suivis.filter((p) => niveauStock(p) !== "ok" && !estVu(p));
     const enStock = suivis.filter((p) => niveauStock(p) === "ok");
+    const vus = suivis.filter(estVu);
     if (aRacheter.length > 0) {
         const titre = document.createElement("p");
         titre.className = "lettre-liste alerte";
@@ -2814,6 +2824,13 @@ function afficherStock() {
         titre.textContent = `✓ En stock (${enStock.length})`;
         liste.appendChild(titre);
         enStock.forEach((p) => ligneStock(liste, p));
+    }
+    if (vus.length > 0) {
+        const titre = document.createElement("p");
+        titre.className = "lettre-liste vu";
+        titre.textContent = `👁 Vus, à racheter (${vus.length})`;
+        liste.appendChild(titre);
+        vus.forEach((p) => ligneStock(liste, p));
     }
 }
 
@@ -2867,6 +2884,10 @@ function ouvrirFicheStock(id, nouveau = false) {
 function majFicheStock() {
     const b = ficheStock.brouillon;
     const p = ficheStock.produit;
+    // Bouton "Vu" : seulement pour un produit fini ou presque fini (enregistré comme tel)
+    const btnVu = document.getElementById("btn-fs-vu");
+    btnVu.classList.toggle("cache", ficheStock.nouveau || niveauStock(p) === "ok");
+    btnVu.textContent = p.stock.vu ? "↩ Remettre en haut" : "👁 Vu (le ranger en bas)";
     document.getElementById("fs-mode-grammes").classList.toggle("actif", b.mode === "grammes");
     document.getElementById("fs-mode-pieces").classList.toggle("actif", b.mode === "pieces");
     document.getElementById("fs-mode-etat").classList.toggle("actif", b.mode === "etat");
@@ -2989,6 +3010,18 @@ btnFsConfirmer.addEventListener("click", async function () {
     afficherStock();
     fermerFenetre(fenetreFicheStock);
     afficherToast(`✓ ${p.nom} : ${texteQuantite(p)}`);
+});
+
+// "Vu" : on range le produit fini en bas de la liste (il reste dans la liste de courses)
+document.getElementById("btn-fs-vu").addEventListener("click", async function () {
+    const p = ficheStock.produit;
+    p.stock.vu = !p.stock.vu;
+    ficheStock.nouveau = false;
+    await sauverProduit(p);
+    majBadges();
+    afficherStock();
+    fermerFenetre(fenetreFicheStock);
+    afficherToast(p.stock.vu ? `👁 ${p.nom} rangé en bas` : `↩ ${p.nom} remis en haut`);
 });
 
 document.getElementById("btn-fs-retirer").addEventListener("click", async function () {

@@ -2852,3 +2852,28 @@ button.ligne-historique:active {
     flex: 0 0 76px;
     text-align: right;
 }
+
+/* =====================================================================
+   Version 9 : "Vu" dans le stock, bouton Claude dans la fiche du repas
+   ===================================================================== */
+.actions-principales #btn-ajouter-repas {
+    width: 100%;
+}
+
+.fenetre-contenu .btn-claude {
+    color: #ffffff;
+    background: linear-gradient(120deg, #f59e0b, var(--rose));
+}
+
+.fenetre-contenu .btn-vu {
+    background-color: #e0e7ff;
+    color: #3730a3;
+}
+
+.lettre-liste.vu {
+    color: var(--gris);
+}
+
+.lettre-liste.vu ~ .ligne-stock {
+    opacity: 0.75;
+}
