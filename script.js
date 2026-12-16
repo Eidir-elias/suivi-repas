@@ -2667,8 +2667,20 @@ function niveauStock(p) {
 
 const produitsSuivis = () => produits.filter((p) => p.stock);
 const produitsARacheter = () => produitsSuivis().filter((p) => niveauStock(p) !== "ok");
-// "Vu" : produit fini que tu as déjà remarqué -> rangé en bas, il reste dans la liste de courses
-const estVu = (p) => Boolean(p.stock && p.stock.vu) && niveauStock(p) !== "ok";
+// "Vu" : tu as remarqué que le produit est presque fini / fini.
+// stock.vu garde le niveau au moment du "Vu" : s'il change (presque -> fini), le produit remonte.
+//  - presque fini + vu -> reprend sa place normale dans "En stock"
+//  - fini + vu         -> rangé tout en bas ("Vus, à racheter")
+// Dans les deux cas il reste dans la liste de courses.
+function vuAuNiveauActuel(p) {
+    if (!p.stock || !p.stock.vu) {
+        return false;
+    }
+    const niveau = niveauStock(p);
+    return niveau !== "ok" && (p.stock.vu === true || p.stock.vu === niveau);
+}
+const estVu = (p) => vuAuNiveauActuel(p) && niveauStock(p) === "fini";
+const estPresqueVu = (p) => vuAuNiveauActuel(p) && niveauStock(p) === "presque";
 
 function texteQuantite(p) {
     const st = p.stock;
@@ -2736,7 +2748,7 @@ function majBadges() {
     const badgePanier = document.getElementById("badge-panier");
     badgePanier.textContent = nbPanier;
     badgePanier.classList.toggle("cache", nbPanier === 0);
-    const nbBas = produitsARacheter().filter((p) => !estVu(p)).length;
+    const nbBas = produitsARacheter().filter((p) => !vuAuNiveauActuel(p)).length;
     const badgeStock = document.getElementById("badge-stock");
     badgeStock.textContent = nbBas;
     badgeStock.classList.toggle("cache", nbBas === 0);
@@ -2808,8 +2820,8 @@ function afficherStock() {
         return;
     }
 
-    const aRacheter = suivis.filter((p) => niveauStock(p) !== "ok" && !estVu(p));
-    const enStock = suivis.filter((p) => niveauStock(p) === "ok");
+    const aRacheter = suivis.filter((p) => niveauStock(p) !== "ok" && !vuAuNiveauActuel(p));
+    const enStock = suivis.filter((p) => niveauStock(p) === "ok" || estPresqueVu(p));
     const vus = suivis.filter(estVu);
     if (aRacheter.length > 0) {
         const titre = document.createElement("p");
@@ -2887,7 +2899,8 @@ function majFicheStock() {
     // Bouton "Vu" : seulement pour un produit fini ou presque fini (enregistré comme tel)
     const btnVu = document.getElementById("btn-fs-vu");
     btnVu.classList.toggle("cache", ficheStock.nouveau || niveauStock(p) === "ok");
-    btnVu.textContent = p.stock.vu ? "↩ Remettre en haut" : "👁 Vu (le ranger en bas)";
+    btnVu.textContent = vuAuNiveauActuel(p) ? "↩ Remettre en haut"
+        : niveauStock(p) === "fini" ? "👁 Vu (le ranger en bas)" : "👁 Vu (le remettre à sa place)";
     document.getElementById("fs-mode-grammes").classList.toggle("actif", b.mode === "grammes");
     document.getElementById("fs-mode-pieces").classList.toggle("actif", b.mode === "pieces");
     document.getElementById("fs-mode-etat").classList.toggle("actif", b.mode === "etat");
@@ -3015,13 +3028,19 @@ btnFsConfirmer.addEventListener("click", async function () {
 // "Vu" : on range le produit fini en bas de la liste (il reste dans la liste de courses)
 document.getElementById("btn-fs-vu").addEventListener("click", async function () {
     const p = ficheStock.produit;
-    p.stock.vu = !p.stock.vu;
+    const niveau = niveauStock(p);
+    if (vuAuNiveauActuel(p)) {
+        delete p.stock.vu; // annuler : il remonte en haut
+    } else {
+        p.stock.vu = niveau;
+    }
     ficheStock.nouveau = false;
     await sauverProduit(p);
     majBadges();
     afficherStock();
     fermerFenetre(fenetreFicheStock);
-    afficherToast(p.stock.vu ? `👁 ${p.nom} rangé en bas` : `↩ ${p.nom} remis en haut`);
+    afficherToast(!p.stock.vu ? `↩ ${p.nom} remis en haut`
+        : niveau === "fini" ? `👁 ${p.nom} rangé en bas` : `👁 ${p.nom} remis à sa place`);
 });
 
 document.getElementById("btn-fs-retirer").addEventListener("click", async function () {
