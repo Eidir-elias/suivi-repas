@@ -262,7 +262,10 @@
                 <button id="btn-fr-recette" type="button" class="btn-bleu">📖 Recette</button>
                 <button id="btn-fr-plat" type="button" class="btn-violet">🍲 Enregistrer comme plat</button>
             </div>
-            <button id="btn-fr-claude" type="button" class="btn-claude">📋 Remplir avec un repas de Claude</button>
+            <div class="boutons-photo">
+                <button id="btn-fr-utiliser-plat" type="button" class="btn-turquoise">🍲 Utiliser un plat</button>
+                <button id="btn-fr-claude" type="button" class="btn-claude">📋 Repas de Claude</button>
+            </div>
 
             <label for="fr-note" class="fr-label">📝 Notes</label>
             <textarea id="fr-note" rows="3" placeholder="Goût, faim après le repas, idées d'amélioration…"></textarea>
@@ -431,6 +434,18 @@
                 <button id="btn-plat-utiliser" type="button" class="btn-bleu-plein">🍽 Utiliser</button>
                 <button id="btn-plat-enregistrer" type="button" class="btn-vert">✓ Enregistrer</button>
             </div>
+        </section>
+    </div>
+
+    <!-- Choisir un de mes plats pour le mettre dans un repas -->
+    <div id="fenetre-choix-plat" class="fenetre fenetre-bas ferme-au-clic-exterieur cache">
+        <section class="bloc-sauvegarde feuille-bas feuille-haute">
+            <div class="entete-feuille">
+                <h2 id="choix-plat-titre">🍲 Choisir un plat</h2>
+                <button id="btn-fermer-choix-plat" type="button" class="btn-fermer-rond" aria-label="Fermer">✕</button>
+            </div>
+            <input id="recherche-choix-plat" class="champ-recherche" type="search" placeholder="🔍 Rechercher un plat…" autocomplete="off">
+            <div id="liste-choix-plat" class="liste-produits"></div>
         </section>
     </div>
 

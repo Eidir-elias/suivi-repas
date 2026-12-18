@@ -2877,3 +2877,8 @@ button.ligne-historique:active {
 .lettre-liste.vu ~ .ligne-stock {
     opacity: 0.75;
 }
+
+.fenetre-contenu .btn-turquoise {
+    color: #ffffff;
+    background: linear-gradient(120deg, #14b8a6, #0891b2);
+}

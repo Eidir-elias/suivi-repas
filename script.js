@@ -1376,6 +1376,69 @@ function messageImport(texte, type) {
 }
 
 // Le bouton est dans la fiche d'un repas : le texte de Claude ira dans CE repas
+// ---- "Utiliser un plat" depuis la fiche d'un repas
+// Les articles du plat sont ajoutés APRÈS ceux déjà présents dans le repas
+const fenetreChoixPlat = document.getElementById("fenetre-choix-plat");
+const rechercheChoixPlat = document.getElementById("recherche-choix-plat");
+let repasPourPlat = null;
+
+function ouvrirChoixPlat(m) {
+    repasPourPlat = m;
+    document.getElementById("choix-plat-titre").textContent = "🍲 Plat pour " + repas[m].nom;
+    rechercheChoixPlat.value = "";
+    afficherChoixPlat();
+    ouvrirFenetre(fenetreChoixPlat);
+}
+
+function afficherChoixPlat() {
+    const liste = document.getElementById("liste-choix-plat");
+    liste.innerHTML = "";
+    const recherche = simplifier(rechercheChoixPlat.value);
+    const tries = plats
+        .filter((pl) => recherche === "" || simplifier(pl.nom).includes(recherche))
+        .sort((a, b) => simplifier(a.nom).localeCompare(simplifier(b.nom), "fr"));
+    if (tries.length === 0) {
+        const vide = document.createElement("p");
+        vide.className = "aide vide-centre";
+        vide.textContent = plats.length === 0
+            ? "Tu n'as pas encore de plat. Crée-en un dans ☰ → 🍲 Mes plats, ou avec « Enregistrer comme plat »."
+            : "Aucun plat trouvé.";
+        liste.appendChild(vide);
+        return;
+    }
+    for (const plat of tries) {
+        const ligne = document.createElement("button");
+        ligne.type = "button";
+        ligne.className = "ligne-produit";
+        const vignette = document.createElement("span");
+        vignette.className = "vignette";
+        vignette.textContent = "🍲";
+        const texte = document.createElement("span");
+        texte.className = "texte-produit";
+        const nom = document.createElement("strong");
+        nom.textContent = plat.nom + (plat.recette ? " 📖" : "") + (plat.photoIds && plat.photoIds.length ? " 🖼️" : "");
+        const details = document.createElement("small");
+        details.textContent = `${plat.ingredients.length} ingrédient(s) · ` + totaux(plat.ingredients.map(valeursActuelles));
+        texte.append(nom, details);
+        ligne.append(vignette, texte);
+        ligne.addEventListener("click", function () {
+            const m = repasPourPlat;
+            fermerFenetre(fenetreChoixPlat);
+            // Même fenêtre que "Utiliser" : on peut ajuster les grammes avant d'ajouter
+            ouvrirAjoutIngredients(plat.nom, plat.ingredients, plat.recette || "", plat.id, m);
+        });
+        liste.appendChild(ligne);
+    }
+}
+
+rechercheChoixPlat.addEventListener("input", afficherChoixPlat);
+document.getElementById("btn-fermer-choix-plat").addEventListener("click", () => fermerFenetre(fenetreChoixPlat));
+document.getElementById("btn-fr-utiliser-plat").addEventListener("click", function () {
+    const m = repasFiche;
+    fermerFenetre(fenetreRepas);
+    ouvrirChoixPlat(m);
+});
+
 document.getElementById("btn-fr-claude").addEventListener("click", function () {
     const m = repasFiche;
     fermerFenetre(fenetreRepas);
@@ -2381,7 +2444,7 @@ async function enregistrerCommePlat(m) {
 const fenetrePlatRepas = document.getElementById("fenetre-plat-repas");
 let ajoutEnCours = null;
 
-function ouvrirAjoutIngredients(titre, ingredients, recette, platId = null) {
+function ouvrirAjoutIngredients(titre, ingredients, recette, platId = null, repasDestination = null) {
     ajoutEnCours = { titre: titre, recette: recette || "", platId: platId, ingredients: ingredients.map(valeursActuelles) };
     document.getElementById("pr-titre").textContent = "🍽 " + titre;
 
@@ -2398,7 +2461,9 @@ function ouvrirAjoutIngredients(titre, ingredients, recette, platId = null) {
         select.appendChild(option);
     }
     const dernier = repas.length - 1;
-    select.value = repas[dernier] && repas[dernier].articles.length === 0 ? String(dernier) : "nouveau";
+    select.value = repasDestination !== null
+        ? String(repasDestination)
+        : repas[dernier] && repas[dernier].articles.length === 0 ? String(dernier) : "nouveau";
 
     const conteneur = document.getElementById("pr-ingredients");
     conteneur.innerHTML = "";
@@ -2437,8 +2502,11 @@ document.getElementById("btn-pr-valider").addEventListener("click", async functi
         repas[m].articles.push(article);
         await deduireDuStock(article);
     }
-    if (ajoutEnCours.recette && !repas[m].recette) {
-        repas[m].recette = ajoutEnCours.recette;
+    if (ajoutEnCours.recette) {
+        // Le repas a déjà une recette : celle du plat est ajoutée en dessous
+        repas[m].recette = repas[m].recette
+            ? repas[m].recette + "\n\n— " + ajoutEnCours.titre + " —\n" + ajoutEnCours.recette
+            : ajoutEnCours.recette;
     }
     if (ajoutEnCours.platId !== null) {
         repas[m].platId = ajoutEnCours.platId; // pour retenir le temps de cuisine de ce plat
